@@ -20,6 +20,9 @@ data class V11Stand(
     val heuteR: Double?,
 )
 
+/** Antwort des Servers ausser 200. warteS aus Retry-After, basic = der Server verlangt noch die Basic-Anmeldung (Lesezugang nicht frei). */
+class HttpFehler(val code: Int, val warteS: Long?, val basic: Boolean) : IOException("HTTP $code")
+
 data class Anzeige(
     val symbol: String,
     val kurs: Kurs?,
@@ -47,7 +50,11 @@ object Daten {
             c.setRequestProperty("User-Agent", "V11Widget/1.0")
             if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
             val code = c.responseCode
-            if (code != 200) throw IOException("HTTP $code")
+            if (code != 200) {
+                val warte = c.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
+                val basic = (c.getHeaderField("WWW-Authenticate") ?: "").trim().startsWith("Basic", ignoreCase = true)
+                throw HttpFehler(code, warte, basic)
+            }
             return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
             c.disconnect()
@@ -63,9 +70,24 @@ object Daten {
         return Kurs(preis, tag, j.getString("priceChangePercent").toDouble())
     }
 
+    /** Nur https:// und der Name (ggf. mit Port), ohne Pfad: "/dashboard" oder ein Schraegstrich am Ende fallen weg. "" = leer, null = ungueltig. */
+    fun adresseNormal(eingabe: String): String? {
+        val t = eingabe.trim()
+        if (t.isEmpty()) return ""
+        val u = try { URL(t) } catch (e: Exception) { return null }
+        if (!u.protocol.equals("https", ignoreCase = true) || u.host.isNullOrBlank()) return null
+        return "https://" + u.host.lowercase() + (if (u.port != -1 && u.port != 443) ":" + u.port else "")
+    }
+
+    /** Wie der Server: Leerzeichen und "-" weg, Grossbuchstaben (Eingabe in Vierergruppen erlaubt). */
+    fun schluesselNormal(eingabe: String): String = eingabe.replace(Regex("[\\s-]+"), "").uppercase()
+
+    fun dashboard(basis: String): String? = adresseNormal(basis)?.takeIf { it.isNotEmpty() }?.let { "$it/dashboard" }
+
     fun holeV11(basis: String, token: String, schnell: Boolean = false): V11Stand {
-        if (!basis.startsWith("https://")) throw IOException("Adresse muss mit https:// beginnen")
-        val j = JSONObject(holeText(basis.trimEnd('/') + "/widget-api/stand", token, schnell))
+        val b = adresseNormal(basis)
+        if (b.isNullOrEmpty()) throw IOException("Adresse muss mit https:// beginnen")
+        val j = JSONObject(holeText("$b/widget-api/stand", schluesselNormal(token), schnell))
         if (j.optString("schema") != "v11.widget.v1") throw IOException("unbekanntes Format")
         val bot = j.getJSONObject("bot")
         val offen = j.optJSONArray("offen")
@@ -110,13 +132,49 @@ object Daten {
         var v11: V11Stand? = null
         var fehler: String? = null
         if (eingerichtet) {
-            try {
-                v11 = holeV11(basis, token, schnell)
-            } catch (e: Exception) {
-                fehler = e.message ?: "nicht erreichbar"
+            val sperreBis = p.getLong("v11_sperre_bis", 0L)
+            when {
+                // Nach 401 nicht weiter fragen (jede falsche Anfrage zaehlt am Server als Fehlversuch, 10 sperren 15 Minuten),
+                // bis in den Einstellungen neu gespeichert wird.
+                p.getBoolean("v11_schluessel_falsch", false) -> fehler = p.getString("v11_fehler_text", null) ?: "Schlüssel falsch"
+                sperreBis > System.currentTimeMillis() -> fehler = "gesperrt bis " + Format.uhrzeit(sperreBis)
+                else -> try {
+                    v11 = holeV11(basis, token, schnell)
+                } catch (e: Exception) {
+                    fehler = v11Fehler(ctx, e)
+                }
             }
         }
         return Anzeige(symbol, kurs, zeit, v11, fehler, eingerichtet, p.getBoolean("betraege", true), kursFehler)
+    }
+
+    /** Kurzer Text fuer die V11-Zeile; merkt 401 (nicht weiter fragen) und 429 (warten bis Retry-After). */
+    fun v11Fehler(ctx: Context, e: Exception): String {
+        val p = prefs(ctx)
+        val jetzt = System.currentTimeMillis()
+        val t = when {
+            e is HttpFehler && e.code == 401 && e.basic -> {
+                p.edit().putBoolean("v11_schluessel_falsch", true).apply(); "Zugang am Server noch nicht frei"
+            }
+            e is HttpFehler && e.code == 401 -> {
+                p.edit().putBoolean("v11_schluessel_falsch", true).apply(); "Schlüssel falsch"
+            }
+            e is HttpFehler && e.code == 429 -> {
+                val bis = jetzt + 1000L * (e.warteS ?: 60L).coerceIn(30L, 3600L)
+                p.edit().putLong("v11_sperre_bis", bis).apply(); "gesperrt bis " + Format.uhrzeit(bis)
+            }
+            e is HttpFehler && e.code == 503 -> "Bot antwortet nicht"
+            e is HttpFehler -> "HTTP " + e.code
+            e.message == "unbekanntes Format" -> "unbekanntes Format"
+            else -> "nicht erreichbar"
+        }
+        p.edit().putString("v11_fehler_text", t).putLong("v11_fehler_zeit", jetzt).apply()
+        return t
+    }
+
+    /** Nach dem Speichern der Einstellungen wieder normal fragen. */
+    fun v11Freigeben(ctx: Context) {
+        prefs(ctx).edit().remove("v11_schluessel_falsch").remove("v11_sperre_bis").apply()
     }
 
     fun fehlerMerken(ctx: Context, e: Exception): String {

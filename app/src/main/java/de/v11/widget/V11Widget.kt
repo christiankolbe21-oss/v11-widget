@@ -42,9 +42,9 @@ class V11Widget : AppWidgetProvider() {
         }
 
         private fun klickV11(ctx: Context): PendingIntent {
-            val basis = Daten.prefs(ctx).getString("basis", "") ?: ""
-            val i = if (basis.startsWith("https://")) {
-                Intent(Intent.ACTION_VIEW, Uri.parse(basis))
+            val dashboard = Daten.dashboard(Daten.prefs(ctx).getString("basis", "") ?: "")
+            val i = if (dashboard != null) {
+                Intent(Intent.ACTION_VIEW, Uri.parse(dashboard))
             } else {
                 Intent(ctx, EinstellungenActivity::class.java)
             }
@@ -98,7 +98,10 @@ class V11Widget : AppWidgetProvider() {
             val farbe: String
             when {
                 !a.v11Eingerichtet -> { zeile = "V11: tippen zum Einrichten"; farbe = GRAU }
-                a.v11 == null -> { zeile = "V11 ● nicht erreichbar"; farbe = ROT }
+                a.v11 == null -> {
+                    zeile = "V11 ● " + (a.v11Fehler ?: "nicht erreichbar")
+                    farbe = if (a.v11Fehler?.startsWith("gesperrt") == true) ORANGE else ROT
+                }
                 else -> {
                     val s = requireNotNull(a.v11)
                     val teile = mutableListOf<String>()

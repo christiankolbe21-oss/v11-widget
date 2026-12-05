@@ -5,13 +5,13 @@
     <string name="widget_beschreibung">BTC-Kurs von Binance und Stand des V11-Bots</string>
     <string name="erklaerung">Das Widget zeigt den Kurs (Binance, alle 15 Minuten, Tippen auf den Kurs lädt sofort neu; Prozent seit Tagesbeginn 00:00 UTC wie bei TradingView, darunter die letzten 24 Stunden) und, wenn eingerichtet, den Stand des V11-Bots. Tippen auf die V11-Zeile öffnet das Dashboard.</string>
     <string name="symbol_label">Kurs (Binance-Perp)</string>
-    <string name="basis_label">Adresse des V11-Dashboards (leer lassen = nur Kurs)</string>
-    <string name="token_label">Widget-Schlüssel (nur Lesezugang, nicht das Dashboard-Passwort)</string>
+    <string name="basis_label">Adresse des V11-Servers: nur https:// und der Name, ohne /dashboard (leer lassen = nur Kurs)</string>
+    <string name="token_label">Widget-Schlüssel aus 20_WIDGET_SCHLUESSEL (nur Lesezugang, nicht das Dashboard-Passwort; Leerzeichen egal)</string>
     <string name="token_gespeichert">gespeichert, leer lassen zum Behalten</string>
     <string name="betraege_label">Beträge in USDT zeigen</string>
     <string name="speichern">Speichern und testen</string>
     <string name="teste">Teste …</string>
-    <string name="nur_https">Die Adresse muss mit https:// beginnen.</string>
+    <string name="nur_https">Die Adresse muss mit https:// beginnen, z. B. https://name.de</string>
     <string name="akku">Steht im Widget die Uhrzeit orange mit ⚠, kam der letzte Abruf nicht durch (oben steht der Fehler). Hilft oft: App-Info → Akku → „Nicht eingeschränkt“.</string>
     <string name="hinweis">Adresse und Schlüssel bleiben nur auf diesem Handy, in den privaten Einstellungen der App. Die App sendet nichts außer den Abfragen an Binance und an dein Dashboard.</string>
 </resources>

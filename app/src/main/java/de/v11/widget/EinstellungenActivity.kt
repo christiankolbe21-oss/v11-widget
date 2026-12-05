@@ -28,22 +28,27 @@ class EinstellungenActivity : Activity() {
         betraege.isChecked = p.getBoolean("betraege", true)
         if (!p.getString("token", "").isNullOrBlank()) token.hint = getString(R.string.token_gespeichert)
         val fz = p.getLong("fehler_zeit", 0L)
+        val vz = p.getLong("v11_fehler_zeit", 0L)
         ergebnis.text = "Letzter Kurs: " + Format.uhrzeit(p.getLong("kurs_zeit", 0L)) +
-            (if (fz > 0) "\nLetzter Fehler " + Format.uhrzeit(fz) + ": " + (p.getString("fehler_text", "") ?: "") else "")
+            (if (fz > 0) "\nLetzter Fehler " + Format.uhrzeit(fz) + ": " + (p.getString("fehler_text", "") ?: "") else "") +
+            (if (vz > 0 && !p.getString("basis", "").isNullOrBlank()) "\nLetzter V11-Fehler " + Format.uhrzeit(vz) + ": " + (p.getString("v11_fehler_text", "") ?: "") else "")
 
         findViewById<Button>(R.id.speichern).setOnClickListener {
-            val b = basis.text.toString().trim()
+            val b = Daten.adresseNormal(basis.text.toString())
             val s = symbol.text.toString().trim().uppercase().ifBlank { Daten.SYMBOL_STANDARD }
-            if (b.isNotEmpty() && !b.startsWith("https://")) {
+            if (b == null) {
                 ergebnis.text = getString(R.string.nur_https)
                 return@setOnClickListener
             }
+            basis.setText(b)
             val e = p.edit().putString("basis", b).putString("symbol", s).putBoolean("betraege", betraege.isChecked)
-            val t = token.text.toString().trim()
+            val t = Daten.schluesselNormal(token.text.toString())
             if (t.isNotEmpty()) e.putString("token", t)
             if (b.isEmpty()) e.remove("token")
             e.apply()
+            Daten.v11Freigeben(this)
             token.setText("")
+            if (!p.getString("token", "").isNullOrBlank()) token.hint = getString(R.string.token_gespeichert)
             ergebnis.text = getString(R.string.teste)
             Thread {
                 val text = try {
@@ -55,7 +60,7 @@ class EinstellungenActivity : Activity() {
                             val v = Daten.holeV11(b, tk)
                             "\nV11: " + v.modus + ", " + v.offen + " offen"
                         } catch (ex: Exception) {
-                            "\nV11 nicht erreichbar: " + (ex.message ?: "Fehler")
+                            "\nV11: " + Daten.v11Fehler(this, ex)
                         }
                     } else {
                         z += "\nV11 nicht eingerichtet (nur Kurs)."
