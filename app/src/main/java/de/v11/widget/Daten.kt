@@ -101,8 +101,7 @@ object Daten {
             p.edit().putString("kurs_preis", kurs.preis.toString()).putString("kurs_tag", kurs.tag.toString())
                 .putString("kurs_24h", kurs.prozent24.toString()).putLong("kurs_zeit", zeit).apply()
         } catch (e: Exception) {
-            kursFehler = (e.javaClass.simpleName + ": " + (e.message ?: "")).take(80)
-            p.edit().putString("fehler_text", kursFehler).putLong("fehler_zeit", System.currentTimeMillis()).apply()
+            kursFehler = fehlerMerken(ctx, e)
             kurs = gespeicherterKurs(ctx)
         }
         val basis = p.getString("basis", "") ?: ""
@@ -118,6 +117,12 @@ object Daten {
             }
         }
         return Anzeige(symbol, kurs, zeit, v11, fehler, eingerichtet, p.getBoolean("betraege", true), kursFehler)
+    }
+
+    fun fehlerMerken(ctx: Context, e: Exception): String {
+        val t = (e.javaClass.simpleName + ": " + (e.message ?: "")).take(80)
+        prefs(ctx).edit().putString("fehler_text", t).putLong("fehler_zeit", System.currentTimeMillis()).apply()
+        return t
     }
 
     fun gespeicherterKurs(ctx: Context): Kurs? {

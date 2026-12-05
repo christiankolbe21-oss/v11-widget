@@ -12,5 +12,6 @@
     <string name="speichern">Speichern und testen</string>
     <string name="teste">Teste …</string>
     <string name="nur_https">Die Adresse muss mit https:// beginnen.</string>
+    <string name="akku">Steht im Widget die Uhrzeit orange mit ⚠, kam der letzte Abruf nicht durch (oben steht der Fehler). Hilft oft: App-Info → Akku → „Nicht eingeschränkt“.</string>
     <string name="hinweis">Adresse und Schlüssel bleiben nur auf diesem Handy, in den privaten Einstellungen der App. Die App sendet nichts außer den Abfragen an Binance und an dein Dashboard.</string>
 </resources>

@@ -74,7 +74,7 @@ class V11Widget : AppWidgetProvider() {
                     v.setTextColor(R.id.zeit, Color.parseColor(GRAU))
                 }
                 a.kursFehler != null -> {
-                    v.setTextViewText(R.id.zeit, Format.uhrzeit(a.kursZeit) + " · offline")
+                    v.setTextViewText(R.id.zeit, Format.uhrzeit(a.kursZeit) + " ⚠")
                     v.setTextColor(R.id.zeit, Color.parseColor(ORANGE))
                 }
                 else -> {

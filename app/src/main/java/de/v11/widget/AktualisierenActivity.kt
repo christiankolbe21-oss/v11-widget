@@ -2,27 +2,42 @@ package de.v11.widget
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.WindowManager
 
 /**
- * Unsichtbar: Tippen aufs Widget startet sie. Sie zeigt sofort "laedt …", holt den Kurs in einem eigenen Faden
- * und schliesst sich gleich wieder. So wartet das Neuladen nicht auf die Hintergrund-Warteschlange von Android.
+ * Unsichtbar: Tippen aufs Widget startet sie. Sie zeigt sofort "laedt …", holt den Kurs und schliesst sich erst danach
+ * (hoechstens nach 12 s). So laeuft der Abruf im Vordergrund und wird von Android nicht eingefroren oder vom Netz getrennt.
+ * Beruehrungen gehen durch sie hindurch an den Startbildschirm.
  */
 class AktualisierenActivity : Activity() {
+    private var fertig = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         val ctx = applicationContext
         try {
             V11Widget.zeichnen(ctx, Daten.ausSpeicher(ctx), laedt = true)
         } catch (e: Exception) {
             // nur Anzeige
         }
+        val haupt = Handler(Looper.getMainLooper())
+        haupt.postDelayed({ schliessen() }, 12_000)
         Thread {
             try {
                 V11Widget.zeichnen(ctx, Daten.holen(ctx))
             } catch (e: Exception) {
-                Planer.sofort(ctx)
+                Daten.fehlerMerken(ctx, e)
             }
+            haupt.post { schliessen() }
         }.start()
+    }
+
+    private fun schliessen() {
+        if (fertig) return
+        fertig = true
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
