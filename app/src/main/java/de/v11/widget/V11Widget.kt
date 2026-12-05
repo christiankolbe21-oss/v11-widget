@@ -1,0 +1,120 @@
+package de.v11.widget
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.widget.RemoteViews
+
+class V11Widget : AppWidgetProvider() {
+
+    override fun onEnabled(context: Context) {
+        Planer.regelmaessig(context)
+        Planer.sofort(context)
+    }
+
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        Planer.regelmaessig(context)
+        Planer.sofort(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        Planer.stoppen(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == AKTUALISIEREN) {
+            zeigeLaedt(context)
+            Planer.sofort(context)
+        }
+    }
+
+    companion object {
+        const val AKTUALISIEREN = "de.v11.widget.AKTUALISIEREN"
+        private const val GRUEN = "#26A69A"
+        private const val ROT = "#F23645"
+        private const val ORANGE = "#FF9800"
+        private const val GRAU = "#9E9E9E"
+
+        private fun ids(ctx: Context): IntArray =
+            AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, V11Widget::class.java))
+
+        private fun klickAktualisieren(ctx: Context): PendingIntent {
+            val i = Intent(ctx, V11Widget::class.java).setAction(AKTUALISIEREN)
+            return PendingIntent.getBroadcast(ctx, 1, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
+        private fun klickV11(ctx: Context): PendingIntent {
+            val basis = Daten.prefs(ctx).getString("basis", "") ?: ""
+            val i = if (basis.startsWith("https://")) {
+                Intent(Intent.ACTION_VIEW, Uri.parse(basis))
+            } else {
+                Intent(ctx, EinstellungenActivity::class.java)
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return PendingIntent.getActivity(ctx, 2, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
+        private fun zeigeLaedt(ctx: Context) {
+            val v = RemoteViews(ctx.packageName, R.layout.widget)
+            v.setTextViewText(R.id.zeit, "lädt …")
+            AppWidgetManager.getInstance(ctx).partiallyUpdateAppWidget(ids(ctx), v)
+        }
+
+        fun zeichnen(ctx: Context, a: Anzeige) {
+            val v = RemoteViews(ctx.packageName, R.layout.widget)
+            v.setTextViewText(R.id.symbol, a.symbol)
+            v.setTextViewText(R.id.zeit, Format.uhrzeit(a.kursZeit))
+            if (a.kurs != null) {
+                v.setTextViewText(R.id.preis, Format.preis(a.kurs.preis))
+                v.setTextViewText(R.id.prozent, Format.prozent(a.kurs.prozent))
+                v.setTextColor(R.id.prozent, Color.parseColor(if (a.kurs.prozent >= 0) GRUEN else ROT))
+            } else {
+                v.setTextViewText(R.id.preis, "–")
+                v.setTextViewText(R.id.prozent, "kein Kurs")
+                v.setTextColor(R.id.prozent, Color.parseColor(GRAU))
+            }
+
+            val zeile: String
+            val farbe: String
+            when {
+                !a.v11Eingerichtet -> { zeile = "V11: tippen zum Einrichten"; farbe = GRAU }
+                a.v11 == null -> { zeile = "V11 ● nicht erreichbar"; farbe = ROT }
+                else -> {
+                    val s = requireNotNull(a.v11)
+                    val teile = mutableListOf<String>()
+                    teile.add(
+                        when (s.modus) {
+                            "LIVE" -> "V11 ● läuft"
+                            "PAUSE" -> "V11 ● Pause" + (if (s.grund.isNullOrBlank()) "" else " (" + s.grund.take(24) + ")")
+                            else -> "V11 ● " + s.modus.lowercase()
+                        }
+                    )
+                    teile.add(if (s.offen == 0) "nichts offen" else "${s.offen} offen")
+                    val heute = mutableListOf<String>()
+                    if (a.betraegeZeigen && s.heuteUsdt != null) heute.add(Format.usdt(s.heuteUsdt))
+                    if (s.heuteR != null) heute.add(Format.r(s.heuteR))
+                    if (heute.isNotEmpty()) teile.add("heute " + heute.joinToString(" / "))
+                    zeile = teile.joinToString(" · ")
+                    farbe = when (s.modus) {
+                        "LIVE" -> GRUEN
+                        "PAUSE" -> ORANGE
+                        else -> ROT
+                    }
+                }
+            }
+            v.setTextViewText(R.id.v11, zeile)
+            v.setTextColor(R.id.v11, Color.parseColor(farbe))
+            v.setTextViewText(R.id.v11_offen, a.v11?.offenText ?: "")
+
+            v.setOnClickPendingIntent(R.id.kursbereich, klickAktualisieren(ctx))
+            v.setOnClickPendingIntent(R.id.v11bereich, klickV11(ctx))
+            AppWidgetManager.getInstance(ctx).updateAppWidget(ComponentName(ctx, V11Widget::class.java), v)
+        }
+    }
+}

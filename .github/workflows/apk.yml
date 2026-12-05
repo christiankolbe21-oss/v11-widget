@@ -1,0 +1,62 @@
+name: APK bauen
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.9"
+
+      - name: Signierschluessel (nur wenn als Secret hinterlegt)
+        env:
+          KS_B64: ${{ secrets.V11_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/v11.jks"
+            echo "V11_KEYSTORE_DATEI=$RUNNER_TEMP/v11.jks" >> "$GITHUB_ENV"
+            echo "fester Schluessel"
+          else
+            echo "kein fester Schluessel, Debug-Schluessel des Bau-Rechners"
+          fi
+
+      - name: Bauen
+        env:
+          V11_KEYSTORE_PASS: ${{ secrets.V11_KEYSTORE_PASS }}
+          V11_KEY_ALIAS: ${{ secrets.V11_KEY_ALIAS }}
+          V11_KEY_PASS: ${{ secrets.V11_KEY_PASS }}
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Pruefsumme
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "V11-Widget-${GITHUB_RUN_NUMBER}.apk"
+          sha256sum "V11-Widget-${GITHUB_RUN_NUMBER}.apk" | tee "V11-Widget-${GITHUB_RUN_NUMBER}.apk.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: V11-Widget-${{ github.run_number }}
+          path: |
+            V11-Widget-*.apk
+            V11-Widget-*.apk.sha256
+
+      - name: Release mit APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${GITHUB_RUN_NUMBER}" "V11-Widget-${GITHUB_RUN_NUMBER}.apk" "V11-Widget-${GITHUB_RUN_NUMBER}.apk.sha256" \
+            --title "V11 Widget ${GITHUB_RUN_NUMBER}" --notes "Automatisch gebaut aus ${GITHUB_SHA::7}." --target "$GITHUB_SHA"

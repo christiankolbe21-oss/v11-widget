@@ -1,0 +1,45 @@
+package de.v11.widget
+
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+object Format {
+    private val de = Locale.GERMANY
+
+    fun preis(x: Double): String {
+        val nf = NumberFormat.getNumberInstance(de)
+        val stellen = when {
+            x >= 100 -> 2
+            x >= 1 -> 3
+            else -> 5
+        }
+        nf.minimumFractionDigits = stellen
+        nf.maximumFractionDigits = stellen
+        return nf.format(x)
+    }
+
+    fun prozent(x: Double): String {
+        val nf = NumberFormat.getNumberInstance(de)
+        nf.minimumFractionDigits = 2
+        nf.maximumFractionDigits = 2
+        return (if (x > 0) "+" else "") + nf.format(x) + " %"
+    }
+
+    fun usdt(x: Double): String {
+        val nf = NumberFormat.getNumberInstance(de)
+        nf.minimumFractionDigits = 2
+        nf.maximumFractionDigits = 2
+        return (if (x > 0) "+" else "") + nf.format(x) + " USDT"
+    }
+
+    fun r(x: Double): String {
+        val nf = NumberFormat.getNumberInstance(de)
+        nf.minimumFractionDigits = 1
+        nf.maximumFractionDigits = 1
+        return (if (x > 0) "+" else "") + nf.format(x) + " R"
+    }
+
+    fun uhrzeit(ms: Long): String = if (ms <= 0) "--:--" else SimpleDateFormat("HH:mm", de).format(Date(ms))
+}

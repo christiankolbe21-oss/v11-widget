@@ -1,0 +1,114 @@
+package de.v11.widget
+
+import android.content.Context
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Kurs von der oeffentlichen Binance-Schnittstelle (ohne Schluessel). */
+data class Kurs(val preis: Double, val prozent: Double)
+
+/** Stand des Bots aus dem Lesezugang fuer das Widget (siehe Uebergabe an den Bau-Chat). */
+data class V11Stand(
+    val modus: String,          // LIVE, PAUSE oder STOERUNG
+    val grund: String?,         // kurzer Pausengrund, falls vorhanden
+    val offen: Int,
+    val offenText: String,      // z. B. "BTC long +0,4 R"
+    val heuteUsdt: Double?,
+    val heuteR: Double?,
+)
+
+data class Anzeige(
+    val symbol: String,
+    val kurs: Kurs?,
+    val kursZeit: Long,
+    val v11: V11Stand?,
+    val v11Fehler: String?,
+    val v11Eingerichtet: Boolean,
+    val betraegeZeigen: Boolean,
+)
+
+object Daten {
+    private const val PREFS = "v11_widget"
+    const val SYMBOL_STANDARD = "BTCUSDT"
+
+    fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun holeText(url: String, token: String? = null): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 10_000
+            c.readTimeout = 10_000
+            c.requestMethod = "GET"
+            c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("User-Agent", "V11Widget/1.0")
+            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            val code = c.responseCode
+            if (code != 200) throw IOException("HTTP $code")
+            return c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    fun holeKurs(symbol: String): Kurs {
+        val j = JSONObject(holeText("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=$symbol"))
+        return Kurs(j.getString("lastPrice").toDouble(), j.getString("priceChangePercent").toDouble())
+    }
+
+    fun holeV11(basis: String, token: String): V11Stand {
+        if (!basis.startsWith("https://")) throw IOException("Adresse muss mit https:// beginnen")
+        val j = JSONObject(holeText(basis.trimEnd('/') + "/widget-api/stand", token))
+        if (j.optString("schema") != "v11.widget.v1") throw IOException("unbekanntes Format")
+        val bot = j.getJSONObject("bot")
+        val offen = j.optJSONArray("offen")
+        val teile = mutableListOf<String>()
+        if (offen != null) {
+            for (i in 0 until offen.length()) {
+                val o = offen.getJSONObject(i)
+                val r = if (o.isNull("r")) "" else " " + Format.r(o.getDouble("r"))
+                teile.add(o.optString("coin") + " " + o.optString("seite") + r)
+            }
+        }
+        val heute = j.optJSONObject("heute")
+        return V11Stand(
+            modus = bot.optString("modus", "?"),
+            grund = if (bot.isNull("pause_grund")) null else bot.optString("pause_grund"),
+            offen = offen?.length() ?: 0,
+            offenText = teile.joinToString(", "),
+            heuteUsdt = if (heute == null || heute.isNull("usdt")) null else heute.getDouble("usdt"),
+            heuteR = if (heute == null || heute.isNull("r")) null else heute.getDouble("r"),
+        )
+    }
+
+    /** Holt alles. Bei einem Fehler im Kurs bleibt der letzte gute Kurs mit seiner Uhrzeit stehen. */
+    fun holen(ctx: Context): Anzeige {
+        val p = prefs(ctx)
+        val symbol = p.getString("symbol", SYMBOL_STANDARD) ?: SYMBOL_STANDARD
+        var kurs: Kurs? = null
+        var zeit = p.getLong("kurs_zeit", 0L)
+        try {
+            kurs = holeKurs(symbol)
+            zeit = System.currentTimeMillis()
+            p.edit().putString("kurs_preis", kurs.preis.toString()).putString("kurs_prozent", kurs.prozent.toString())
+                .putLong("kurs_zeit", zeit).apply()
+        } catch (e: Exception) {
+            val alt = p.getString("kurs_preis", null)
+            if (alt != null) kurs = Kurs(alt.toDouble(), (p.getString("kurs_prozent", "0") ?: "0").toDouble())
+        }
+        val basis = p.getString("basis", "") ?: ""
+        val token = p.getString("token", "") ?: ""
+        val eingerichtet = basis.isNotBlank() && token.isNotBlank()
+        var v11: V11Stand? = null
+        var fehler: String? = null
+        if (eingerichtet) {
+            try {
+                v11 = holeV11(basis, token)
+            } catch (e: Exception) {
+                fehler = e.message ?: "nicht erreichbar"
+            }
+        }
+        return Anzeige(symbol, kurs, zeit, v11, fehler, eingerichtet, p.getBoolean("betraege", true))
+    }
+}
