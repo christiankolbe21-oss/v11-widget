@@ -28,6 +28,7 @@ data class Anzeige(
     val v11Fehler: String?,
     val v11Eingerichtet: Boolean,
     val betraegeZeigen: Boolean,
+    val kursFehler: String? = null,
 )
 
 object Daten {
@@ -92,6 +93,7 @@ object Daten {
         val p = prefs(ctx)
         val symbol = p.getString("symbol", SYMBOL_STANDARD) ?: SYMBOL_STANDARD
         var kurs: Kurs? = null
+        var kursFehler: String? = null
         var zeit = p.getLong("kurs_zeit", 0L)
         try {
             kurs = holeKurs(symbol, schnell)
@@ -99,12 +101,9 @@ object Daten {
             p.edit().putString("kurs_preis", kurs.preis.toString()).putString("kurs_tag", kurs.tag.toString())
                 .putString("kurs_24h", kurs.prozent24.toString()).putLong("kurs_zeit", zeit).apply()
         } catch (e: Exception) {
-            val alt = p.getString("kurs_preis", null)
-            if (alt != null) kurs = Kurs(
-                alt.toDouble(),
-                (p.getString("kurs_tag", "0") ?: "0").toDouble(),
-                (p.getString("kurs_24h", "0") ?: "0").toDouble(),
-            )
+            kursFehler = (e.javaClass.simpleName + ": " + (e.message ?: "")).take(80)
+            p.edit().putString("fehler_text", kursFehler).putLong("fehler_zeit", System.currentTimeMillis()).apply()
+            kurs = gespeicherterKurs(ctx)
         }
         val basis = p.getString("basis", "") ?: ""
         val token = p.getString("token", "") ?: ""
@@ -118,6 +117,27 @@ object Daten {
                 fehler = e.message ?: "nicht erreichbar"
             }
         }
-        return Anzeige(symbol, kurs, zeit, v11, fehler, eingerichtet, p.getBoolean("betraege", true))
+        return Anzeige(symbol, kurs, zeit, v11, fehler, eingerichtet, p.getBoolean("betraege", true), kursFehler)
+    }
+
+    fun gespeicherterKurs(ctx: Context): Kurs? {
+        val p = prefs(ctx)
+        val alt = p.getString("kurs_preis", null) ?: return null
+        return Kurs(
+            alt.toDouble(),
+            (p.getString("kurs_tag", "0") ?: "0").toDouble(),
+            (p.getString("kurs_24h", "0") ?: "0").toDouble(),
+        )
+    }
+
+    /** Letzter Stand ohne Netz, z. B. fuer die Anzeige "laedt" direkt nach dem Tippen. */
+    fun ausSpeicher(ctx: Context): Anzeige {
+        val p = prefs(ctx)
+        val basis = p.getString("basis", "") ?: ""
+        val token = p.getString("token", "") ?: ""
+        return Anzeige(
+            p.getString("symbol", SYMBOL_STANDARD) ?: SYMBOL_STANDARD, gespeicherterKurs(ctx), p.getLong("kurs_zeit", 0L),
+            null, null, basis.isNotBlank() && token.isNotBlank(), p.getBoolean("betraege", true),
+        )
     }
 }

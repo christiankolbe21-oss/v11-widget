@@ -28,38 +28,17 @@ class V11Widget : AppWidgetProvider() {
         Planer.stoppen(context)
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        if (intent.action == AKTUALISIEREN) {
-            // Sofort selbst laden statt ueber WorkManager: Android schiebt Hintergrundarbeit oft um Minuten auf.
-            val ctx = context.applicationContext
-            val offen = goAsync()
-            zeigeLaedt(ctx)
-            Thread {
-                try {
-                    zeichnen(ctx, Daten.holen(ctx, schnell = true))
-                } catch (e: Exception) {
-                    Planer.sofort(ctx)
-                } finally {
-                    offen.finish()
-                }
-            }.start()
-        }
-    }
-
     companion object {
-        const val AKTUALISIEREN = "de.v11.widget.AKTUALISIEREN"
         private const val GRUEN = "#26A69A"
         private const val ROT = "#F23645"
         private const val ORANGE = "#FF9800"
         private const val GRAU = "#9E9E9E"
 
-        private fun ids(ctx: Context): IntArray =
-            AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, V11Widget::class.java))
-
+        /** Tippen startet eine unsichtbare Aktivitaet, die sofort neu laedt. Aktivitaeten laesst Android immer sofort laufen. */
         private fun klickAktualisieren(ctx: Context): PendingIntent {
-            val i = Intent(ctx, V11Widget::class.java).setAction(AKTUALISIEREN)
-            return PendingIntent.getBroadcast(ctx, 1, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val i = Intent(ctx, AktualisierenActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+            return PendingIntent.getActivity(ctx, 1, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
         private fun klickV11(ctx: Context): PendingIntent {
@@ -81,26 +60,28 @@ class V11Widget : AppWidgetProvider() {
                 baue(R.layout.widget)
             }
 
-        private fun zeigeLaedt(ctx: Context) {
-            val v = jeGroesse(ctx) { layout ->
-                RemoteViews(ctx.packageName, layout).also { it.setTextViewText(R.id.zeit, "lädt …") }
-            }
-            try {
-                AppWidgetManager.getInstance(ctx).partiallyUpdateAppWidget(ids(ctx), v)
-            } catch (e: Exception) {
-                // nur Anzeige "laedt", darf nie das Aktualisieren verhindern
-            }
-        }
-
-        fun zeichnen(ctx: Context, a: Anzeige) {
-            val v = jeGroesse(ctx) { layout -> baue(ctx, a, layout) }
+        fun zeichnen(ctx: Context, a: Anzeige, laedt: Boolean = false) {
+            val v = jeGroesse(ctx) { layout -> baue(ctx, a, layout, laedt) }
             AppWidgetManager.getInstance(ctx).updateAppWidget(ComponentName(ctx, V11Widget::class.java), v)
         }
 
-        private fun baue(ctx: Context, a: Anzeige, layout: Int): RemoteViews {
+        private fun baue(ctx: Context, a: Anzeige, layout: Int, laedt: Boolean): RemoteViews {
             val v = RemoteViews(ctx.packageName, layout)
             v.setTextViewText(R.id.symbol, a.symbol)
-            v.setTextViewText(R.id.zeit, Format.uhrzeit(a.kursZeit))
+            when {
+                laedt -> {
+                    v.setTextViewText(R.id.zeit, "lädt …")
+                    v.setTextColor(R.id.zeit, Color.parseColor(GRAU))
+                }
+                a.kursFehler != null -> {
+                    v.setTextViewText(R.id.zeit, Format.uhrzeit(a.kursZeit) + " · offline")
+                    v.setTextColor(R.id.zeit, Color.parseColor(ORANGE))
+                }
+                else -> {
+                    v.setTextViewText(R.id.zeit, Format.uhrzeit(a.kursZeit))
+                    v.setTextColor(R.id.zeit, Color.parseColor(GRAU))
+                }
+            }
             if (a.kurs != null) {
                 v.setTextViewText(R.id.preis, Format.preis(a.kurs.preis))
                 v.setTextViewText(R.id.prozent, Format.prozent(a.kurs.tag))

@@ -27,6 +27,9 @@ class EinstellungenActivity : Activity() {
         symbol.setText(p.getString("symbol", Daten.SYMBOL_STANDARD))
         betraege.isChecked = p.getBoolean("betraege", true)
         if (!p.getString("token", "").isNullOrBlank()) token.hint = getString(R.string.token_gespeichert)
+        val fz = p.getLong("fehler_zeit", 0L)
+        ergebnis.text = "Letzter Kurs: " + Format.uhrzeit(p.getLong("kurs_zeit", 0L)) +
+            (if (fz > 0) "\nLetzter Fehler " + Format.uhrzeit(fz) + ": " + (p.getString("fehler_text", "") ?: "") else "")
 
         findViewById<Button>(R.id.speichern).setOnClickListener {
             val b = basis.text.toString().trim()
