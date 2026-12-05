@@ -34,6 +34,13 @@
             android:textSize="12sp" />
 
         <TextView
+            android:id="@+id/v11punkt"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text=""
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/preis"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

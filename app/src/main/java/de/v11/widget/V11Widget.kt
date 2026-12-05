@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
+import android.util.SizeF
 import android.widget.RemoteViews
 
 class V11Widget : AppWidgetProvider() {
@@ -60,14 +62,32 @@ class V11Widget : AppWidgetProvider() {
             return PendingIntent.getActivity(ctx, 2, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
+        /** Ab Android 12 waehlt der Startbildschirm selbst: klein bis knapp 150 dp Hoehe, sonst gross. */
+        private fun jeGroesse(ctx: Context, baue: (Int) -> RemoteViews): RemoteViews =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                RemoteViews(mapOf(SizeF(100f, 50f) to baue(R.layout.widget_klein), SizeF(100f, 150f) to baue(R.layout.widget)))
+            } else {
+                baue(R.layout.widget)
+            }
+
         private fun zeigeLaedt(ctx: Context) {
-            val v = RemoteViews(ctx.packageName, R.layout.widget)
-            v.setTextViewText(R.id.zeit, "lädt …")
-            AppWidgetManager.getInstance(ctx).partiallyUpdateAppWidget(ids(ctx), v)
+            val v = jeGroesse(ctx) { layout ->
+                RemoteViews(ctx.packageName, layout).also { it.setTextViewText(R.id.zeit, "lädt …") }
+            }
+            try {
+                AppWidgetManager.getInstance(ctx).partiallyUpdateAppWidget(ids(ctx), v)
+            } catch (e: Exception) {
+                // nur Anzeige "laedt", darf nie das Aktualisieren verhindern
+            }
         }
 
         fun zeichnen(ctx: Context, a: Anzeige) {
-            val v = RemoteViews(ctx.packageName, R.layout.widget)
+            val v = jeGroesse(ctx) { layout -> baue(ctx, a, layout) }
+            AppWidgetManager.getInstance(ctx).updateAppWidget(ComponentName(ctx, V11Widget::class.java), v)
+        }
+
+        private fun baue(ctx: Context, a: Anzeige, layout: Int): RemoteViews {
+            val v = RemoteViews(ctx.packageName, layout)
             v.setTextViewText(R.id.symbol, a.symbol)
             v.setTextViewText(R.id.zeit, Format.uhrzeit(a.kursZeit))
             if (a.kurs != null) {
@@ -113,10 +133,12 @@ class V11Widget : AppWidgetProvider() {
             v.setTextViewText(R.id.v11, zeile)
             v.setTextColor(R.id.v11, Color.parseColor(farbe))
             v.setTextViewText(R.id.v11_offen, a.v11?.offenText ?: "")
+            v.setTextColor(R.id.v11punkt, Color.parseColor(if (a.v11Eingerichtet) farbe else "#616161"))
 
             v.setOnClickPendingIntent(R.id.kursbereich, klickAktualisieren(ctx))
             v.setOnClickPendingIntent(R.id.v11bereich, klickV11(ctx))
-            AppWidgetManager.getInstance(ctx).updateAppWidget(ComponentName(ctx, V11Widget::class.java), v)
+            v.setOnClickPendingIntent(R.id.v11punkt, klickV11(ctx))
+            return v
         }
     }
 }
