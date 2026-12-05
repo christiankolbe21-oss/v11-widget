@@ -36,11 +36,11 @@ object Daten {
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun holeText(url: String, token: String? = null): String {
+    private fun holeText(url: String, token: String? = null, schnell: Boolean = false): String {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
-            c.connectTimeout = 10_000
-            c.readTimeout = 10_000
+            c.connectTimeout = if (schnell) 3_000 else 10_000
+            c.readTimeout = if (schnell) 3_000 else 10_000
             c.requestMethod = "GET"
             c.setRequestProperty("Accept", "application/json")
             c.setRequestProperty("User-Agent", "V11Widget/1.0")
@@ -53,18 +53,18 @@ object Daten {
         }
     }
 
-    fun holeKurs(symbol: String): Kurs {
-        val j = JSONObject(holeText("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=$symbol"))
+    fun holeKurs(symbol: String, schnell: Boolean = false): Kurs {
+        val j = JSONObject(holeText("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=$symbol", schnell = schnell))
         val preis = j.getString("lastPrice").toDouble()
-        val k = JSONArray(holeText("https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=1d&limit=1"))
+        val k = JSONArray(holeText("https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=1d&limit=1", schnell = schnell))
         val eroeffnung = k.getJSONArray(0).getString(1).toDouble()
         val tag = if (eroeffnung > 0) (preis / eroeffnung - 1.0) * 100.0 else 0.0
         return Kurs(preis, tag, j.getString("priceChangePercent").toDouble())
     }
 
-    fun holeV11(basis: String, token: String): V11Stand {
+    fun holeV11(basis: String, token: String, schnell: Boolean = false): V11Stand {
         if (!basis.startsWith("https://")) throw IOException("Adresse muss mit https:// beginnen")
-        val j = JSONObject(holeText(basis.trimEnd('/') + "/widget-api/stand", token))
+        val j = JSONObject(holeText(basis.trimEnd('/') + "/widget-api/stand", token, schnell))
         if (j.optString("schema") != "v11.widget.v1") throw IOException("unbekanntes Format")
         val bot = j.getJSONObject("bot")
         val offen = j.optJSONArray("offen")
@@ -88,13 +88,13 @@ object Daten {
     }
 
     /** Holt alles. Bei einem Fehler im Kurs bleibt der letzte gute Kurs mit seiner Uhrzeit stehen. */
-    fun holen(ctx: Context): Anzeige {
+    fun holen(ctx: Context, schnell: Boolean = false): Anzeige {
         val p = prefs(ctx)
         val symbol = p.getString("symbol", SYMBOL_STANDARD) ?: SYMBOL_STANDARD
         var kurs: Kurs? = null
         var zeit = p.getLong("kurs_zeit", 0L)
         try {
-            kurs = holeKurs(symbol)
+            kurs = holeKurs(symbol, schnell)
             zeit = System.currentTimeMillis()
             p.edit().putString("kurs_preis", kurs.preis.toString()).putString("kurs_tag", kurs.tag.toString())
                 .putString("kurs_24h", kurs.prozent24.toString()).putLong("kurs_zeit", zeit).apply()
@@ -113,7 +113,7 @@ object Daten {
         var fehler: String? = null
         if (eingerichtet) {
             try {
-                v11 = holeV11(basis, token)
+                v11 = holeV11(basis, token, schnell)
             } catch (e: Exception) {
                 fehler = e.message ?: "nicht erreichbar"
             }

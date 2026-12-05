@@ -31,8 +31,19 @@ class V11Widget : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == AKTUALISIEREN) {
-            zeigeLaedt(context)
-            Planer.sofort(context)
+            // Sofort selbst laden statt ueber WorkManager: Android schiebt Hintergrundarbeit oft um Minuten auf.
+            val ctx = context.applicationContext
+            val offen = goAsync()
+            zeigeLaedt(ctx)
+            Thread {
+                try {
+                    zeichnen(ctx, Daten.holen(ctx, schnell = true))
+                } catch (e: Exception) {
+                    Planer.sofort(ctx)
+                } finally {
+                    offen.finish()
+                }
+            }.start()
         }
     }
 
@@ -135,6 +146,7 @@ class V11Widget : AppWidgetProvider() {
             v.setTextViewText(R.id.v11_offen, a.v11?.offenText ?: "")
             v.setTextColor(R.id.v11punkt, Color.parseColor(if (a.v11Eingerichtet) farbe else "#616161"))
 
+            v.setOnClickPendingIntent(R.id.wurzel, klickAktualisieren(ctx))
             v.setOnClickPendingIntent(R.id.kursbereich, klickAktualisieren(ctx))
             v.setOnClickPendingIntent(R.id.v11bereich, klickV11(ctx))
             v.setOnClickPendingIntent(R.id.v11punkt, klickV11(ctx))
