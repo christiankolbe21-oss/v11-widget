@@ -1,13 +1,14 @@
 package de.v11.widget
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
-/** Kurs von der oeffentlichen Binance-Schnittstelle (ohne Schluessel). */
-data class Kurs(val preis: Double, val prozent: Double)
+/** Kurs von der oeffentlichen Binance-Schnittstelle (ohne Schluessel). tag = seit 00:00 UTC wie bei TradingView, prozent24 = letzte 24 Stunden. */
+data class Kurs(val preis: Double, val tag: Double, val prozent24: Double)
 
 /** Stand des Bots aus dem Lesezugang fuer das Widget (siehe Uebergabe an den Bau-Chat). */
 data class V11Stand(
@@ -54,7 +55,11 @@ object Daten {
 
     fun holeKurs(symbol: String): Kurs {
         val j = JSONObject(holeText("https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=$symbol"))
-        return Kurs(j.getString("lastPrice").toDouble(), j.getString("priceChangePercent").toDouble())
+        val preis = j.getString("lastPrice").toDouble()
+        val k = JSONArray(holeText("https://fapi.binance.com/fapi/v1/klines?symbol=$symbol&interval=1d&limit=1"))
+        val eroeffnung = k.getJSONArray(0).getString(1).toDouble()
+        val tag = if (eroeffnung > 0) (preis / eroeffnung - 1.0) * 100.0 else 0.0
+        return Kurs(preis, tag, j.getString("priceChangePercent").toDouble())
     }
 
     fun holeV11(basis: String, token: String): V11Stand {
@@ -91,11 +96,15 @@ object Daten {
         try {
             kurs = holeKurs(symbol)
             zeit = System.currentTimeMillis()
-            p.edit().putString("kurs_preis", kurs.preis.toString()).putString("kurs_prozent", kurs.prozent.toString())
-                .putLong("kurs_zeit", zeit).apply()
+            p.edit().putString("kurs_preis", kurs.preis.toString()).putString("kurs_tag", kurs.tag.toString())
+                .putString("kurs_24h", kurs.prozent24.toString()).putLong("kurs_zeit", zeit).apply()
         } catch (e: Exception) {
             val alt = p.getString("kurs_preis", null)
-            if (alt != null) kurs = Kurs(alt.toDouble(), (p.getString("kurs_prozent", "0") ?: "0").toDouble())
+            if (alt != null) kurs = Kurs(
+                alt.toDouble(),
+                (p.getString("kurs_tag", "0") ?: "0").toDouble(),
+                (p.getString("kurs_24h", "0") ?: "0").toDouble(),
+            )
         }
         val basis = p.getString("basis", "") ?: ""
         val token = p.getString("token", "") ?: ""

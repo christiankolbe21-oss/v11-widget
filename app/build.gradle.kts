@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,15 +17,20 @@ android {
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
     }
 
-    // Fester Signierschluessel nur, wenn er als GitHub-Secret hinterlegt ist (sonst Debug-Schluessel des Bau-Rechners).
-    val ks = System.getenv("V11_KEYSTORE_DATEI")
+    // Fester Signierschluessel aus signing/ im (privaten) Repo, Entscheidung Christian 05.12.2026.
+    // Ohne diese Dateien wird mit dem Debug-Schluessel des Bau-Rechners signiert.
+    val ksDatei = rootProject.file("signing/v11-widget.jks")
+    val ksProps = rootProject.file("signing/signing.properties")
+    val fest = ksDatei.exists() && ksProps.exists()
     signingConfigs {
-        if (ks != null && file(ks).exists()) {
+        if (fest) {
+            val p = Properties()
+            ksProps.inputStream().use { p.load(it) }
             create("fest") {
-                storeFile = file(ks)
-                storePassword = System.getenv("V11_KEYSTORE_PASS")
-                keyAlias = System.getenv("V11_KEY_ALIAS")
-                keyPassword = System.getenv("V11_KEY_PASS")
+                storeFile = ksDatei
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
             }
         }
     }
@@ -31,7 +38,7 @@ android {
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            signingConfig = if (ks != null && file(ks).exists()) signingConfigs.getByName("fest") else signingConfigs.getByName("debug")
+            signingConfig = if (fest) signingConfigs.getByName("fest") else signingConfigs.getByName("debug")
         }
     }
 

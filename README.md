@@ -11,7 +11,7 @@ Android-Widget für den Startbildschirm: BTC-Kurs (Binance-Perp, 24h-Änderung) 
 
 GitHub Actions baut bei jedem Push auf `main` die APK und hängt sie an ein Release (`V11-Widget-<Nummer>.apk` mit Prüfsumme).
 
-Ohne hinterlegten festen Signierschlüssel wird mit dem Debug-Schlüssel des Bau-Rechners signiert. Dann lässt sich eine neue Fassung nur nach Deinstallieren der alten installieren. Mit den Secrets `V11_KEYSTORE_B64`, `V11_KEYSTORE_PASS`, `V11_KEY_ALIAS`, `V11_KEY_PASS` wird immer gleich signiert.
+Signiert wird mit dem festen Schlüssel aus `signing/` (bewusst im privaten Repo, Entscheidung 05.12.2026). Neue Fassungen lassen sich deshalb direkt über die alte installieren.
 
 ## Format des Lesezugangs (v11.widget.v1)
 

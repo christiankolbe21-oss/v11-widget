@@ -3,7 +3,7 @@
     <string name="app_name">V11 Widget</string>
     <string name="widget_name">V11 Kurs</string>
     <string name="widget_beschreibung">BTC-Kurs von Binance und Stand des V11-Bots</string>
-    <string name="erklaerung">Das Widget zeigt den Kurs (Binance, alle 15 Minuten, Tippen auf den Kurs lädt sofort neu) und, wenn eingerichtet, den Stand des V11-Bots. Tippen auf die V11-Zeile öffnet das Dashboard.</string>
+    <string name="erklaerung">Das Widget zeigt den Kurs (Binance, alle 15 Minuten, Tippen auf den Kurs lädt sofort neu; Prozent seit Tagesbeginn 00:00 UTC wie bei TradingView, darunter die letzten 24 Stunden) und, wenn eingerichtet, den Stand des V11-Bots. Tippen auf die V11-Zeile öffnet das Dashboard.</string>
     <string name="symbol_label">Kurs (Binance-Perp)</string>
     <string name="basis_label">Adresse des V11-Dashboards (leer lassen = nur Kurs)</string>
     <string name="token_label">Widget-Schlüssel (nur Lesezugang, nicht das Dashboard-Passwort)</string>

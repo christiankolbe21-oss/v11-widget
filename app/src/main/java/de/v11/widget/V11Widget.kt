@@ -72,12 +72,14 @@ class V11Widget : AppWidgetProvider() {
             v.setTextViewText(R.id.zeit, Format.uhrzeit(a.kursZeit))
             if (a.kurs != null) {
                 v.setTextViewText(R.id.preis, Format.preis(a.kurs.preis))
-                v.setTextViewText(R.id.prozent, Format.prozent(a.kurs.prozent))
-                v.setTextColor(R.id.prozent, Color.parseColor(if (a.kurs.prozent >= 0) GRUEN else ROT))
+                v.setTextViewText(R.id.prozent, Format.prozent(a.kurs.tag))
+                v.setTextColor(R.id.prozent, Color.parseColor(if (a.kurs.tag >= 0) GRUEN else ROT))
+                v.setTextViewText(R.id.prozent24, "24h " + Format.prozent(a.kurs.prozent24))
             } else {
                 v.setTextViewText(R.id.preis, "–")
                 v.setTextViewText(R.id.prozent, "kein Kurs")
                 v.setTextColor(R.id.prozent, Color.parseColor(GRAU))
+                v.setTextViewText(R.id.prozent24, "")
             }
 
             val zeile: String

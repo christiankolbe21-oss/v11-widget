@@ -2,6 +2,6 @@
 build/
 app/build/
 local.properties
-*.jks
+# *.jks (fester Schluessel liegt bewusst in signing/)
 *.keystore
 .idea/

@@ -45,7 +45,7 @@ class EinstellungenActivity : Activity() {
             Thread {
                 val text = try {
                     val k = Daten.holeKurs(s)
-                    var z = "Kurs $s: " + Format.preis(k.preis) + " (" + Format.prozent(k.prozent) + ")"
+                    var z = "Kurs $s: " + Format.preis(k.preis) + " (heute " + Format.prozent(k.tag) + ", 24h " + Format.prozent(k.prozent24) + ")"
                     val tk = p.getString("token", "") ?: ""
                     if (b.isNotEmpty() && tk.isNotEmpty()) {
                         z += try {

@@ -23,27 +23,12 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Signierschluessel (nur wenn als Secret hinterlegt)
-        env:
-          KS_B64: ${{ secrets.V11_KEYSTORE_B64 }}
-        run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/v11.jks"
-            echo "V11_KEYSTORE_DATEI=$RUNNER_TEMP/v11.jks" >> "$GITHUB_ENV"
-            echo "fester Schluessel"
-          else
-            echo "kein fester Schluessel, Debug-Schluessel des Bau-Rechners"
-          fi
-
       - name: Bauen
-        env:
-          V11_KEYSTORE_PASS: ${{ secrets.V11_KEYSTORE_PASS }}
-          V11_KEY_ALIAS: ${{ secrets.V11_KEY_ALIAS }}
-          V11_KEY_PASS: ${{ secrets.V11_KEY_PASS }}
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Pruefsumme
+      - name: Pruefsumme und Signatur
         run: |
+          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -i "SHA-256" | head -1 || true
           cp app/build/outputs/apk/release/app-release.apk "V11-Widget-${GITHUB_RUN_NUMBER}.apk"
           sha256sum "V11-Widget-${GITHUB_RUN_NUMBER}.apk" | tee "V11-Widget-${GITHUB_RUN_NUMBER}.apk.sha256"
 
