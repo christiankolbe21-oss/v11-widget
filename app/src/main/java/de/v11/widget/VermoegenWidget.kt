@@ -77,6 +77,8 @@ class VermoegenWidget : AppWidgetProvider() {
                 a.kurseStand?.let { if (it.length >= 10) fuss.add("Bestand " + it.substring(8, 10) + "." + it.substring(5, 7) + ".") }
                 a.fehler?.let { fuss.add(it) }
                 if (verborgen) fuss.add("ausgeblendet")
+                val bis = Daten.sichtbarBis(ctx)
+                if (!verborgen && bis > 0) fuss.add("sichtbar bis " + Format.uhrzeit(bis))
                 v.setTextViewText(R.id.vfuss, fuss.joinToString(" · "))
                 v.setOnClickPendingIntent(R.id.vwurzel, klickAktualisieren(ctx))
                 v.setOnClickPendingIntent(R.id.vsumme, V11Widget.klickVerbergen(ctx))

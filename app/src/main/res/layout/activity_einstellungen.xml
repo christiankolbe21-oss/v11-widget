@@ -143,6 +143,13 @@
             android:text=""
             android:textSize="12sp" />
 
+        <CheckBox
+            android:id="@+id/auto_verbergen"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/auto_verbergen_label" />
+
         <Button
             android:id="@+id/vpruefen"
             android:layout_width="match_parent"

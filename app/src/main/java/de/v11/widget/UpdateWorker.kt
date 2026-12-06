@@ -31,9 +31,23 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     }
 }
 
+/** Zeichnet beide Widgets aus dem Speicher neu (ohne Netz), z. B. 5 Minuten nach dem Einblenden des Vermoegens. */
+class NeuZeichnenWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        try {
+            V11Widget.zeichnen(applicationContext, Daten.ausSpeicher(applicationContext))
+            if (VermoegenWidget.vorhanden(applicationContext)) VermoegenWidget.zeichnen(applicationContext, Vermoegen.ausSpeicher(applicationContext))
+        } catch (e: Exception) {
+            // nur Anzeige
+        }
+        return Result.success()
+    }
+}
+
 object Planer {
     private const val REGELMAESSIG = "v11_widget_regelmaessig"
     private const val SOFORT = "v11_widget_sofort"
+    private const val VERBERGEN = "v11_widget_verbergen"
 
     private val netz = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
@@ -46,6 +60,16 @@ object Planer {
     fun sofort(ctx: Context) {
         val req = OneTimeWorkRequestBuilder<UpdateWorker>().setConstraints(netz).build()
         WorkManager.getInstance(ctx).enqueueUniqueWork(SOFORT, ExistingWorkPolicy.REPLACE, req)
+    }
+
+    /** Nach der Zeit neu zeichnen; dann gilt das Vermoegen wieder als ausgeblendet (siehe Daten.verborgen). */
+    fun verbergenNach(ctx: Context, ms: Long) {
+        val req = OneTimeWorkRequestBuilder<NeuZeichnenWorker>().setInitialDelay(ms + 2_000L, TimeUnit.MILLISECONDS).build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork(VERBERGEN, ExistingWorkPolicy.REPLACE, req)
+    }
+
+    fun verbergenAbbrechen(ctx: Context) {
+        WorkManager.getInstance(ctx).cancelUniqueWork(VERBERGEN)
     }
 
     fun stoppen(ctx: Context) {

@@ -90,6 +90,9 @@ object Daten {
 
     fun dashboard(basis: String): String? = adresseNormal(basis)?.takeIf { it.isNotEmpty() }?.let { "$it/dashboard" }
 
+    /** Chart-Seite des Dashboards (gleiche Anmeldung wie das Dashboard). */
+    fun chart(basis: String): String? = adresseNormal(basis)?.takeIf { it.isNotEmpty() }?.let { "$it/dashboard-chart" }
+
     fun holeV11(basis: String, token: String, schnell: Boolean = false): V11Stand = v11AusText(holeV11Text(basis, token, schnell))
 
     private fun holeV11Text(basis: String, token: String, schnell: Boolean): String {
@@ -247,12 +250,37 @@ object Daten {
         )
     }
 
-    /** Vermoegen und Betraege ausgeblendet (Tippen auf das Vermoegen schaltet um). */
-    fun verborgen(ctx: Context): Boolean = prefs(ctx).getBoolean("verborgen", false)
+    /** Wie lange eingeblendete Betraege sichtbar bleiben, wenn "automatisch ausblenden" an ist (Christian 06.12.: 5 Minuten). */
+    const val SICHTBAR_MS = 5 * 60_000L
+
+    fun autoVerbergen(ctx: Context): Boolean = prefs(ctx).getBoolean("auto_verbergen", true)
+
+    /**
+     * Vermoegen und Betraege ausgeblendet? Tippen auf das Vermoegen schaltet um.
+     * Mit "automatisch ausblenden" gilt eingeblendet nur bis "sichtbar_bis"; danach ist es wieder aus,
+     * auch wenn die geplante Arbeit zum Neuzeichnen spaeter kommt.
+     */
+    fun verborgen(ctx: Context): Boolean {
+        val p = prefs(ctx)
+        if (p.getBoolean("verborgen", false)) return true
+        if (!autoVerbergen(ctx)) return false
+        return System.currentTimeMillis() > p.getLong("sichtbar_bis", 0L)
+    }
+
+    /** Eingeblendet und mit automatischem Ausblenden: bis wann (sonst 0). */
+    fun sichtbarBis(ctx: Context): Long =
+        if (!verborgen(ctx) && autoVerbergen(ctx)) prefs(ctx).getLong("sichtbar_bis", 0L) else 0L
 
     fun verbergenUmschalten(ctx: Context): Boolean {
-        val neu = !verborgen(ctx)
-        prefs(ctx).edit().putBoolean("verborgen", neu).apply()
-        return neu
+        val p = prefs(ctx)
+        return if (verborgen(ctx)) {
+            p.edit().putBoolean("verborgen", false).putLong("sichtbar_bis", System.currentTimeMillis() + SICHTBAR_MS).apply()
+            if (autoVerbergen(ctx)) Planer.verbergenNach(ctx, SICHTBAR_MS)
+            false
+        } else {
+            p.edit().putBoolean("verborgen", true).apply()
+            Planer.verbergenAbbrechen(ctx)
+            true
+        }
     }
 }

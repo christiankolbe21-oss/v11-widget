@@ -48,6 +48,18 @@ class EinstellungenActivity : Activity() {
         val zeigeVtoken = { schluesselInfo(vtoken, vtokenInfo, p.getString("v_token", "") ?: "", p.getBoolean("v_schluessel_falsch", false)) }
         beobachte(vtoken, zeigeVtoken)
         zeigeVtoken()
+        val auto = findViewById<CheckBox>(R.id.auto_verbergen)
+        auto.isChecked = Daten.autoVerbergen(this)
+        auto.setOnCheckedChangeListener { _, an ->
+            // Sofort speichern; beim Einschalten zaehlen die 5 Minuten ab jetzt, beim Ausschalten bleibt es, wie es gerade ist.
+            val jetztVerborgen = Daten.verborgen(this)
+            val e = p.edit().putBoolean("auto_verbergen", an)
+            if (an) e.putLong("sichtbar_bis", System.currentTimeMillis() + Daten.SICHTBAR_MS) else e.putBoolean("verborgen", jetztVerborgen)
+            e.apply()
+            if (an && !p.getBoolean("verborgen", false)) Planer.verbergenNach(this, Daten.SICHTBAR_MS) else Planer.verbergenAbbrechen(this)
+            V11Widget.zeichnen(this, Daten.ausSpeicher(this))
+            if (VermoegenWidget.vorhanden(this)) VermoegenWidget.zeichnen(this, Vermoegen.ausSpeicher(this))
+        }
         val bq = p.getString("v_bestand_quelle", null)
         if (bq != null) vergebnis.text = "Bestand von: " + bq + ", geladen " + Format.uhrzeit(p.getLong("v_bestand_zeit", 0L)) +
             (p.getString("v_fehler_text", null)?.let { "\nLetzter Fehler: $it" } ?: "")

@@ -65,6 +65,13 @@ class V11Widget : AppWidgetProvider() {
             return PendingIntent.getActivity(ctx, 3, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
+        /** Tippen auf den Kurs oeffnet die Chart-Seite des Dashboards; ohne eingerichtete Adresse wird neu geladen. */
+        private fun klickChart(ctx: Context): PendingIntent {
+            val chart = Daten.chart(Daten.prefs(ctx).getString("basis", "") ?: "") ?: return klickAktualisieren(ctx)
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse(chart)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return PendingIntent.getActivity(ctx, 4, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
         private fun klickV11(ctx: Context): PendingIntent {
             val dashboard = Daten.dashboard(Daten.prefs(ctx).getString("basis", "") ?: "")
             val i = if (dashboard != null) {
@@ -268,13 +275,17 @@ class V11Widget : AppWidgetProvider() {
                 if (vm.zeit > 0 && Format.uhrzeit(vm.zeit) != Format.uhrzeit(a.kursZeit)) fuss.add(Format.uhrzeit(vm.zeit))
                 if (vm.ausfall > 0) fuss.add("⚠ ${vm.ausfall} ohne Kurs")
                 if (verborgen && fuss.isEmpty()) fuss.add("ausgeblendet")
+                val bis = Daten.sichtbarBis(ctx)
+                if (!verborgen && bis > 0 && fuss.isEmpty()) fuss.add("bis " + Format.uhrzeit(bis))
                 v.setTextViewText(R.id.kvfuss, fuss.joinToString(" · "))
                 v.setTextColor(R.id.kvfuss, Color.parseColor(if (vm.ausfall > 0) ORANGE else "#757575"))
             }
             v.setTextColor(R.id.v11punkt, Color.parseColor(if (a.v11Eingerichtet) farbe else "#616161"))
 
+            // Tippen: Symbol/Uhrzeit = neu laden, Kurs = Chart, V11 = Dashboard, Vermoegen = ein-/ausblenden, Rest = neu laden.
             v.setOnClickPendingIntent(R.id.wurzel, klickAktualisieren(ctx))
-            v.setOnClickPendingIntent(R.id.kursbereich, klickAktualisieren(ctx))
+            v.setOnClickPendingIntent(R.id.kursbereich, klickChart(ctx))
+            v.setOnClickPendingIntent(R.id.kopf, klickAktualisieren(ctx))
             v.setOnClickPendingIntent(R.id.v11bereich, klickV11(ctx))
             v.setOnClickPendingIntent(R.id.v11punkt, klickV11(ctx))
             v.setOnClickPendingIntent(R.id.vbereich, klickVerbergen(ctx))
