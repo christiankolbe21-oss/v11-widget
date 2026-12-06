@@ -8,6 +8,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.time.Instant
 import java.util.Calendar
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
@@ -34,7 +35,11 @@ data class VermoegenAnzeige(
     val kurseStand: String?,
     val liste: List<PosErgebnis> = emptyList(),
     val ausfall: Int = 0,   // Werte, die sonst einen Live-Kurs haben, ihn diesmal aber nicht bekamen (Netz, Zeit, Zuordnung)
+    val kontoText: String? = null,   // Zeile fuer die Pruefliste: Bitunix-Konto des Bots (Paket 48)
 )
+
+/** Bitunix-Konto des Bots aus dem Widget-Lesezugang (Paket 48). alt = Messung fehlt oder ist aelter als 30 Minuten. */
+data class Konto(val usdt: Double, val tagesbeginn: Double?, val zeit: Long, val alt: Boolean)
 
 /**
  * Vermoegen live: Bestand (Stueckzahlen, Bargeld) aus der Bestandsdatei, Kurse selbst geholt.
@@ -268,6 +273,50 @@ object Vermoegen {
         return fest.copy(hinweis = KEIN_LIVE)
     }
 
+    // ---------- Bitunix-Konto (Paket 48) ----------
+
+    private fun zeitAus(iso: String?): Long = try { if (iso.isNullOrBlank()) 0L else Instant.parse(iso).toEpochMilli() } catch (e: Exception) { 0L }
+
+    /**
+     * Kontostand aus dem zuletzt gespeicherten Stand des Lesezugangs (Daten.holen speichert ihn vorher).
+     * - Block "konto" fehlt ganz: Schalter am Server aus (oder Paket 48 noch nicht da) -> kein Konto, gemerkter Wert weg.
+     * - "konto": null: keine Messung -> letzter gemerkter Wert (hoechstens 24 h alt), als alt markiert.
+     */
+    fun konto(ctx: Context): Konto? {
+        val p = prefs(ctx)
+        val text = p.getString("v11_letzt", null) ?: return null
+        val j = try { JSONObject(text) } catch (e: Exception) { return null }
+        val jetzt = System.currentTimeMillis()
+        if (!j.has("konto")) {
+            p.edit().remove("k_usdt").remove("k_tb").remove("k_zeit").apply()
+            return null
+        }
+        val k = j.optJSONObject("konto")
+        if (k != null && k.has("equity_usdt") && !k.isNull("equity_usdt")) {
+            val usdt = k.getDouble("equity_usdt")
+            val tb = if (k.has("tagesbeginn_usdt") && !k.isNull("tagesbeginn_usdt")) k.getDouble("tagesbeginn_usdt") else null
+            val zeit = zeitAus(k.optString("stand_utc", null)).takeIf { it > 0 } ?: p.getLong("v11_ok_zeit", jetzt)
+            p.edit().putString("k_usdt", usdt.toString()).putString("k_tb", tb?.toString()).putLong("k_zeit", zeit).apply()
+            return Konto(usdt, tb, zeit, jetzt - zeit > 30 * 60_000L)
+        }
+        val alt = p.getString("k_usdt", null)?.toDoubleOrNull() ?: return null
+        val zeit = p.getLong("k_zeit", 0L)
+        if (jetzt - zeit > 24 * 3600_000L) return null
+        return Konto(alt, p.getString("k_tb", null)?.toDoubleOrNull(), zeit, true)
+    }
+
+    /** USDT je EUR (Binance EURUSDT). Faellt Binance aus, der letzte gemerkte Kurs. */
+    private fun eurUsdt(ctx: Context): Double? {
+        val p = prefs(ctx)
+        return try {
+            val k = JSONObject(holeText("https://api.binance.com/api/v3/ticker/price?symbol=EURUSDT")).getString("price").toDouble()
+            if (k > 0) p.edit().putString("v_eurusdt", k.toString()).apply()
+            k
+        } catch (e: Exception) {
+            p.getString("v_eurusdt", null)?.toDoubleOrNull()
+        }
+    }
+
     // ---------- Gesamt ----------
 
     fun holen(ctx: Context, erzwingen: Boolean = false): VermoegenAnzeige {
@@ -289,19 +338,40 @@ object Vermoegen {
         } finally {
             pool.shutdownNow()
         }
-        val summe = b.konten + ergebnisse.sumOf { it.p.stueck * it.kursEur }
-        val heute = ergebnisse.sumOf { it.heuteEur }
+        // Bitunix-Konto des Bots (Paket 48): Equity in EUR zur Summe; "Heute" nur mit Wert vom Tagesbeginn.
+        // Ein- und Auszahlungen am selben Tag stecken darin mit (Hinweis des Bau-Chats).
+        var kontoEur = 0.0
+        var kontoHeute = 0.0
+        var kontoAusfall = 0
+        var kontoText: String? = null
+        val konto = try { konto(ctx) } catch (e: Exception) { null }
+        if (konto != null) {
+            val kurs = eurUsdt(ctx)
+            if (kurs != null && kurs > 0) {
+                kontoEur = konto.usdt / kurs
+                if (konto.tagesbeginn != null) kontoHeute = (konto.usdt - konto.tagesbeginn) / kurs
+                if (konto.alt) kontoAusfall = 1
+                kontoText = (if (konto.alt) "– " else "✓ ") + "Bitunix (V11): Stand " + Format.uhrzeit(konto.zeit) +
+                    ", EUR/USDT " + Format.preis(kurs) + (if (konto.tagesbeginn == null) ", ohne Tagesbeginn (Heute zählt 0)" else "") +
+                    (if (konto.alt) " – Messung alt" else "")
+            } else {
+                kontoAusfall = 1
+                kontoText = "– Bitunix (V11): kein EUR/USDT-Kurs, nicht in der Summe"
+            }
+        }
+        val summe = b.konten + ergebnisse.sumOf { it.p.stueck * it.kursEur } + kontoEur
+        val heute = ergebnisse.sumOf { it.heuteEur } + kontoHeute
         val basis = summe - heute
         val prozent = if (basis > 0) heute / basis * 100.0 else 0.0
         val live = ergebnisse.count { it.live }
         val wert = ergebnisse.count { it.p.art != "Cash" }
         // Werte, die Yahoo gar nicht kennt ("kein Live-Kurs"), zaehlen nicht als Ausfall; sie stehen immer mit dem Kurs des Stands drin.
-        val ausfall = ergebnisse.count { !it.live && it.p.art != "Cash" && it.hinweis != KEIN_LIVE }
+        val ausfall = ergebnisse.count { !it.live && it.p.art != "Cash" && it.hinweis != KEIN_LIVE } + kontoAusfall
         val zeit = System.currentTimeMillis()
         p.edit().putString("v_summe", summe.toString()).putString("v_heute", heute.toString()).putString("v_prozent", prozent.toString())
             .putLong("v_zeit", zeit).putInt("v_live", live).putInt("v_gesamt", wert).putInt("v_ausfall", ausfall)
             .putString("v_kurse_stand", b.kurseStand).apply()
-        return VermoegenAnzeige(true, summe, heute, prozent, zeit, live, wert, serverFehler, b.kurseStand, ergebnisse, ausfall)
+        return VermoegenAnzeige(true, summe, heute, prozent, zeit, live, wert, serverFehler, b.kurseStand, ergebnisse, ausfall, kontoText)
     }
 
     /** Letzter Stand ohne Netz (Anzeige "laedt" oder bei Fehlern). */
@@ -327,6 +397,7 @@ object Vermoegen {
         }
         return "Live ${a.live} von ${a.gesamt} Wertpapieren, Stand der Depots: ${a.kurseStand ?: "?"}\n" +
             "Bargeld, Tagesgeld und Verrechnungskonto sind in der Summe enthalten (ohne Kurs, daher nicht mitgezählt).\n" +
+            (a.kontoText?.let { it + "\n" } ?: "") +
             zeilen.joinToString("\n")
     }
 }

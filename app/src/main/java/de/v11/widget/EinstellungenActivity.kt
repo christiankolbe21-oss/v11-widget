@@ -112,7 +112,7 @@ class EinstellungenActivity : Activity() {
                     if (b.isNotEmpty() && tk.isNotEmpty()) {
                         z += try {
                             val v = Daten.holeV11(b, tk)
-                            "\nV11: " + v.modus + ", " + v.offen + " offen"
+                            "\nV11: " + v.modus + ", " + v.offen + " offen" + (if (v.kontoDa) ", Bitunix-Kontostand kommt mit" else "")
                         } catch (ex: Exception) {
                             "\nV11: " + Daten.v11Fehler(this, ex) + " (benutzt: $benutzt)"
                         }

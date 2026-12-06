@@ -18,6 +18,7 @@ data class V11Stand(
     val offenText: String,      // z. B. "BTC long +0,4 R"
     val offenListe: List<OffenPos> = emptyList(),  // fuer die schmalen Widget-Zeilen
     val offenR: Double? = null,                    // Summe der offenen R, nur wenn jede offene Position ein R hat
+    val kontoDa: Boolean = false,                  // Block "konto" in der Antwort (Paket 48, Schalter am Server an)
     val heuteUsdt: Double?,
     val heuteR: Double?,
 )
@@ -128,6 +129,7 @@ object Daten {
             offen = offen?.length() ?: 0,
             offenText = teile.joinToString(", "),
             offenListe = liste,
+            kontoDa = j.has("konto"),
             offenR = if (liste.isNotEmpty() && alleMitR) summeR else null,
             heuteUsdt = if (heute == null || heute.isNull("usdt")) null else heute.getDouble("usdt"),
             heuteR = if (heute == null || heute.isNull("r")) null else heute.getDouble("r"),
