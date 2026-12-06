@@ -33,6 +33,7 @@ data class VermoegenAnzeige(
     val fehler: String?,
     val kurseStand: String?,
     val liste: List<PosErgebnis> = emptyList(),
+    val ausfall: Int = 0,   // Werte, die sonst einen Live-Kurs haben, ihn diesmal aber nicht bekamen (Netz, Zeit, Zuordnung)
 )
 
 /**
@@ -163,6 +164,9 @@ object Vermoegen {
 
     // ---------- Kurse ----------
 
+    /** Hinweis fuer Werte, die Yahoo nicht kennt (kein Ausfall, sondern immer so). */
+    private const val KEIN_LIVE = "kein Live-Kurs"
+
     private data class Kurs(val preis: Double, val vortag: Double?, val waehrung: String, val zeitS: Long)
 
     private fun yahooKurs(symbol: String): Kurs {
@@ -234,7 +238,7 @@ object Vermoegen {
         val jetzt = System.currentTimeMillis()
         if (gemerkt != null && gemerkt.startsWith("-|")) {
             val seit = gemerkt.removePrefix("-|").toLongOrNull() ?: 0L
-            if (jetzt - seit < 24 * 3600_000L) return fest.copy(hinweis = "kein Live-Kurs")
+            if (jetzt - seit < 24 * 3600_000L) return fest.copy(hinweis = KEIN_LIVE)
         }
         val liste = if (gemerkt != null && !gemerkt.startsWith("-|")) listOf(gemerkt) else try {
             kandidaten(isin, p.symbol)
@@ -261,7 +265,7 @@ object Vermoegen {
             return fest.copy(hinweis = "Kurs passt nicht, suche neu")
         }
         pr.edit().putString(schluessel, "-|$jetzt").apply()
-        return fest.copy(hinweis = "kein Live-Kurs")
+        return fest.copy(hinweis = KEIN_LIVE)
     }
 
     // ---------- Gesamt ----------
@@ -291,10 +295,13 @@ object Vermoegen {
         val prozent = if (basis > 0) heute / basis * 100.0 else 0.0
         val live = ergebnisse.count { it.live }
         val wert = ergebnisse.count { it.p.art != "Cash" }
+        // Werte, die Yahoo gar nicht kennt ("kein Live-Kurs"), zaehlen nicht als Ausfall; sie stehen immer mit dem Kurs des Stands drin.
+        val ausfall = ergebnisse.count { !it.live && it.p.art != "Cash" && it.hinweis != KEIN_LIVE }
         val zeit = System.currentTimeMillis()
         p.edit().putString("v_summe", summe.toString()).putString("v_heute", heute.toString()).putString("v_prozent", prozent.toString())
-            .putLong("v_zeit", zeit).putInt("v_live", live).putInt("v_gesamt", wert).putString("v_kurse_stand", b.kurseStand).apply()
-        return VermoegenAnzeige(true, summe, heute, prozent, zeit, live, wert, serverFehler, b.kurseStand, ergebnisse)
+            .putLong("v_zeit", zeit).putInt("v_live", live).putInt("v_gesamt", wert).putInt("v_ausfall", ausfall)
+            .putString("v_kurse_stand", b.kurseStand).apply()
+        return VermoegenAnzeige(true, summe, heute, prozent, zeit, live, wert, serverFehler, b.kurseStand, ergebnisse, ausfall)
     }
 
     /** Letzter Stand ohne Netz (Anzeige "laedt" oder bei Fehlern). */
@@ -305,6 +312,7 @@ object Vermoegen {
             serverEingerichtet(ctx) || gespeicherterBestand(ctx) != null, s,
             p.getString("v_heute", null)?.toDoubleOrNull(), p.getString("v_prozent", null)?.toDoubleOrNull(),
             p.getLong("v_zeit", 0L), p.getInt("v_live", 0), p.getInt("v_gesamt", 0), null, p.getString("v_kurse_stand", null),
+            ausfall = p.getInt("v_ausfall", 0),
         )
     }
 
@@ -317,6 +325,8 @@ object Vermoegen {
                 (if (e.live) " " + Format.preis(e.kursEur) + " € (" + Format.prozent(abw) + " zum Stand)" else "") +
                 (if (e.hinweis.isNotBlank()) " – " + e.hinweis else "")
         }
-        return "Live ${a.live} von ${a.gesamt} Werten, Stand der Depots: ${a.kurseStand ?: "?"}\n" + zeilen.joinToString("\n")
+        return "Live ${a.live} von ${a.gesamt} Wertpapieren, Stand der Depots: ${a.kurseStand ?: "?"}\n" +
+            "Bargeld, Tagesgeld und Verrechnungskonto sind in der Summe enthalten (ohne Kurs, daher nicht mitgezählt).\n" +
+            zeilen.joinToString("\n")
     }
 }

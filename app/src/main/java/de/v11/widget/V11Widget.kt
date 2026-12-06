@@ -177,17 +177,13 @@ class V11Widget : AppWidgetProvider() {
                 val pfeil = if (h > 0) "↗ " else if (h < 0) "↘ " else ""
                 v.setTextViewText(R.id.kvheute, "Heute " + pfeil + Format.prozent(vm.heuteProzent ?: 0.0) + " · " + Format.euroGanz(h, vorzeichen = true))
                 v.setTextColor(R.id.kvheute, Color.parseColor(if (h > 0) GRUEN else if (h < 0) ROT else GRAU))
-                val andereZeit = vm.zeit > 0 && Format.uhrzeit(vm.zeit) != Format.uhrzeit(a.kursZeit)
-                val nichtAlleLive = vm.gesamt > 0 && vm.live < vm.gesamt
-                v.setTextViewText(
-                    R.id.kvfuss,
-                    when {
-                        andereZeit && nichtAlleLive -> Format.uhrzeit(vm.zeit) + " · ${vm.live}/${vm.gesamt}"
-                        andereZeit -> Format.uhrzeit(vm.zeit)
-                        nichtAlleLive -> "live ${vm.live}/${vm.gesamt}"
-                        else -> ""
-                    },
-                )
+                // Fusszeile nur bei Abweichungen: eigene Uhrzeit, wenn das Vermoegen aelter ist als der Kurs,
+                // und "⚠ n ohne Kurs", wenn Werte, die sonst live sind, diesmal keinen Kurs bekamen.
+                val fuss = mutableListOf<String>()
+                if (vm.zeit > 0 && Format.uhrzeit(vm.zeit) != Format.uhrzeit(a.kursZeit)) fuss.add(Format.uhrzeit(vm.zeit))
+                if (vm.ausfall > 0) fuss.add("⚠ ${vm.ausfall} ohne Kurs")
+                v.setTextViewText(R.id.kvfuss, fuss.joinToString(" · "))
+                v.setTextColor(R.id.kvfuss, Color.parseColor(if (vm.ausfall > 0) ORANGE else "#757575"))
             }
             v.setTextColor(R.id.v11punkt, Color.parseColor(if (a.v11Eingerichtet) farbe else "#616161"))
 

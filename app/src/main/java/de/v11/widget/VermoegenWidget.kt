@@ -69,7 +69,7 @@ class VermoegenWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.vheute, pfeil + Format.prozent(a.heuteProzent ?: 0.0) + "   " + Format.euro(h, vorzeichen = true))
                 v.setTextColor(R.id.vheute, Color.parseColor(if (h > 0) GRUEN else if (h < 0) ROT else GRAU))
                 val fuss = mutableListOf<String>()
-                if (a.gesamt > 0) fuss.add("live ${a.live}/${a.gesamt}")
+                if (a.ausfall > 0) fuss.add("⚠ ${a.ausfall} ohne Kurs")
                 a.kurseStand?.let { if (it.length >= 10) fuss.add("Bestand " + it.substring(8, 10) + "." + it.substring(5, 7) + ".") }
                 a.fehler?.let { fuss.add(it) }
                 v.setTextViewText(R.id.vfuss, fuss.joinToString(" · "))
