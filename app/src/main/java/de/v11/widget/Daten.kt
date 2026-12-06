@@ -16,12 +16,14 @@ data class V11Stand(
     val grund: String?,         // kurzer Pausengrund, falls vorhanden
     val offen: Int,
     val offenText: String,      // z. B. "BTC long +0,4 R"
-    val offenKurz: List<String> = emptyList(),  // z. B. "BTC L +0,4" (fuer die schmale Widget-Zeile)
-    val offenR: Double? = null,                 // Summe der offenen R, nur wenn jede offene Position ein R hat
-    val offenSeiten: List<Pair<String, String>> = emptyList(),  // (Coin, "L"/"S") fuer die Kurzform nach Seiten
+    val offenListe: List<OffenPos> = emptyList(),  // fuer die schmalen Widget-Zeilen
+    val offenR: Double? = null,                    // Summe der offenen R, nur wenn jede offene Position ein R hat
     val heuteUsdt: Double?,
     val heuteR: Double?,
 )
+
+/** Eine offene Position kurz: Coin, "L"/"S", R (null, wenn der Bot gerade keinen frischen Mark-Preis hat). */
+data class OffenPos(val coin: String, val seite: String, val r: Double?)
 
 /** Antwort des Servers ausser 200. warteS aus Retry-After, basic = der Server verlangt noch die Basic-Anmeldung (Lesezugang nicht frei). */
 class HttpFehler(val code: Int, val warteS: Long?, val basic: Boolean) : IOException("HTTP $code")
@@ -95,8 +97,7 @@ object Daten {
         val bot = j.getJSONObject("bot")
         val offen = j.optJSONArray("offen")
         val teile = mutableListOf<String>()
-        val kurz = mutableListOf<String>()
-        val seiten = mutableListOf<Pair<String, String>>()
+        val liste = mutableListOf<OffenPos>()
         var summeR = 0.0
         var alleMitR = true
         if (offen != null) {
@@ -109,8 +110,7 @@ object Daten {
                     "short" -> "S"
                     else -> o.optString("seite").take(1).uppercase()
                 }
-                kurz.add((o.optString("coin") + " " + seite + r.removeSuffix(" R")).trim())
-                seiten.add(o.optString("coin") to seite)
+                liste.add(OffenPos(o.optString("coin"), seite, if (o.isNull("r")) null else o.getDouble("r")))
                 if (o.isNull("r")) alleMitR = false else summeR += o.getDouble("r")
             }
         }
@@ -120,9 +120,8 @@ object Daten {
             grund = if (bot.isNull("pause_grund")) null else bot.optString("pause_grund"),
             offen = offen?.length() ?: 0,
             offenText = teile.joinToString(", "),
-            offenKurz = kurz,
-            offenR = if (kurz.isNotEmpty() && alleMitR) summeR else null,
-            offenSeiten = seiten,
+            offenListe = liste,
+            offenR = if (liste.isNotEmpty() && alleMitR) summeR else null,
             heuteUsdt = if (heute == null || heute.isNull("usdt")) null else heute.getDouble("usdt"),
             heuteR = if (heute == null || heute.isNull("r")) null else heute.getDouble("r"),
         )

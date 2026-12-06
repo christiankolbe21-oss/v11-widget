@@ -212,9 +212,24 @@
             android:textSize="11sp"
             android:visibility="gone" />
 
-        <!-- Zeile 3: offene Positionen kurz (oder Pausengrund) -->
+        <!-- Zeile 3: offene Positionen kurz (oder Pausengrund); Coins gruen/rot nach dem Vorzeichen ihres R -->
         <TextView
             android:id="@+id/v11_offen"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="10sp"
+            android:autoSizeMinTextSize="7sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:maxLines="1"
+            android:text=""
+            android:textColor="#BDBDBD"
+            android:textSize="10sp"
+            android:visibility="gone" />
+
+        <!-- Zeile 4: nur wenn die offenen Positionen nicht in eine Zeile passen (Short) oder bei Pause -->
+        <TextView
+            android:id="@+id/v11_offen2"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:autoSizeMaxTextSize="10sp"

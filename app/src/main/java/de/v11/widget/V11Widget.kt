@@ -9,6 +9,9 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
@@ -30,7 +33,14 @@ class V11Widget : AppWidgetProvider() {
     }
 
     /** Die V11-Angaben auf drei kurzen Zeilen, damit in einem schmalen Widget nichts abgeschnitten wird. */
-    data class V11Zeilen(val eins: String, val zwei: String, val drei: String, val farbe: String, val farbeZwei: String)
+    data class V11Zeilen(
+        val eins: String,
+        val zwei: String,
+        val drei: CharSequence,
+        val farbe: String,
+        val farbeZwei: String,
+        val vier: CharSequence = "",
+    )
 
     companion object {
         private const val GRUEN = "#26A69A"
@@ -64,27 +74,72 @@ class V11Widget : AppWidgetProvider() {
                 baue(R.layout.widget)
             }
 
-        /**
-         * Offene Positionen kurz, nie abgeschnitten:
-         * 1. alle einzeln ("BTC L +0,4 · ETH S -0,2"), wenn das in eine Zeile passt;
-         * 2. sonst die Summe der offenen R, wenn jede Position ein R hat;
-         * 3. sonst nach Seiten ("L: BTC SOL · S: ETH");
-         * 4. passt auch das nicht, keine dritte Zeile (die Zahl steht schon in Zeile 1).
-         */
-        fun offenZeile(s: V11Stand): String {
-            if (s.offenKurz.isEmpty()) return ""
-            val voll = s.offenKurz.joinToString(" · ")
-            if (voll.length <= MAX_ZEICHEN) return voll
-            s.offenR?.let { return "offen zusammen " + Format.r(it) }
-            val gruppen = s.offenSeiten.groupBy({ it.second }, { it.first })
-            val seiten = listOf("L", "S").mapNotNull { k -> gruppen[k]?.let { "$k: " + it.joinToString(" ") } } +
-                gruppen.filterKeys { it != "L" && it != "S" }.map { (k, v) -> "$k: " + v.joinToString(" ") }
-            val kurz = seiten.joinToString(" · ")
-            return if (kurz.length <= MAX_ZEICHEN) kurz else ""
-        }
-
         /** So viele Zeichen passen bei 7 sp sicher in ein 2 Spalten breites Widget (etwa 110 dp Text). */
         private const val MAX_ZEICHEN = 30
+
+        private fun rFarbe(r: Double?): String? = when {
+            r == null -> null
+            r > 0 -> GRUEN
+            r < 0 -> ROT
+            else -> null
+        }
+
+        private fun anhaengen(sb: SpannableStringBuilder, text: String, farbe: String?) {
+            val a = sb.length
+            sb.append(text)
+            if (farbe != null) sb.setSpan(ForegroundColorSpan(Color.parseColor(farbe)), a, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+
+        private fun eintrag(p: OffenPos): String = p.coin + " " + p.seite + (p.r?.let { " " + Format.r(it).removeSuffix(" R") } ?: "")
+
+        /** Eine Gruppe "L BTC SOL XRP": die Coins grün/rot nach dem Vorzeichen ihres R (grau ohne R). */
+        private fun gruppe(sb: SpannableStringBuilder, seite: String, liste: List<OffenPos>) {
+            sb.append(seite)
+            for (p in liste) {
+                sb.append(" ")
+                anhaengen(sb, p.coin, rFarbe(p.r))
+            }
+        }
+
+        /**
+         * Die offenen Positionen auf einer (notfalls zwei) Zeilen, nie abgeschnitten:
+         * 1. passt es, jede Position mit R ("BTC L +1,2 · ETH S -0,3"), farbig nach Vorzeichen;
+         * 2. sonst nach Seiten ("L BTC SOL XRP · S ETH BNB"), jeder Coin grün/rot nach seinem R;
+         * 3. ist auch das zu lang, Long auf der einen und Short auf der zweiten Zeile.
+         * Die Summe der offenen R steht in Zeile 1.
+         */
+        fun offenZeilen(s: V11Stand): Pair<CharSequence, CharSequence> {
+            val pos = s.offenListe
+            if (pos.isEmpty()) return "" to ""
+            val voll = pos.joinToString(" · ") { eintrag(it) }
+            if (voll.length <= MAX_ZEICHEN) {
+                val sb = SpannableStringBuilder()
+                pos.forEachIndexed { i, p ->
+                    if (i > 0) sb.append(" · ")
+                    anhaengen(sb, eintrag(p), rFarbe(p.r))
+                }
+                return sb to ""
+            }
+            val gruppen = pos.groupBy { it.seite }
+            val reihenfolge = listOf("L", "S").filter { gruppen.containsKey(it) } + gruppen.keys.filter { it != "L" && it != "S" }
+            val laenge = reihenfolge.sumOf { k -> k.length + gruppen.getValue(k).sumOf { it.coin.length + 1 } } + 3 * (reihenfolge.size - 1)
+            if (laenge <= MAX_ZEICHEN || reihenfolge.size < 2) {
+                val sb = SpannableStringBuilder()
+                reihenfolge.forEachIndexed { i, k ->
+                    if (i > 0) sb.append(" · ")
+                    gruppe(sb, k, gruppen.getValue(k))
+                }
+                return sb to ""
+            }
+            val eins = SpannableStringBuilder()
+            gruppe(eins, reihenfolge[0], gruppen.getValue(reihenfolge[0]))
+            val zwei = SpannableStringBuilder()
+            reihenfolge.drop(1).forEachIndexed { i, k ->
+                if (i > 0) zwei.append(" · ")
+                gruppe(zwei, k, gruppen.getValue(k))
+            }
+            return eins to zwei
+        }
 
         fun v11Zeilen(a: Anzeige): V11Zeilen {
             if (!a.v11Eingerichtet) return V11Zeilen("V11", "tippen zum Einrichten", "", GRAU, GRAU)
@@ -107,20 +162,25 @@ class V11Widget : AppWidgetProvider() {
                 "PAUSE" -> "Pause"
                 else -> s.modus.lowercase()
             }
-            val eins = "V11 ● $zustand · " + (if (s.offen == 0) "nichts offen" else "${s.offen} offen")
+            val eins = "V11 ● $zustand · " + (if (s.offen == 0) "nichts offen" else "${s.offen} offen") +
+                (s.offenR?.let { " · " + Format.r(it) } ?: "")
             val heute = mutableListOf<String>()
             if (a.betraegeZeigen && s.heuteUsdt != null) heute.add(Format.dollar(s.heuteUsdt))
             if (s.heuteR != null) heute.add(Format.r(s.heuteR))
             val zwei = if (heute.isEmpty()) "" else "heute " + heute.joinToString(" · ")
             val wert = s.heuteR ?: s.heuteUsdt ?: 0.0
             val farbeZwei = if (wert > 0) GRUEN else if (wert < 0) ROT else GRAU
-            val drei = if (s.modus == "PAUSE" && !s.grund.isNullOrBlank()) "Grund: " + s.grund.take(28) else offenZeile(s)
+            val (o1, o2) = offenZeilen(s)
+            val pause = s.modus == "PAUSE" && !s.grund.isNullOrBlank()
+            // Bei Pause steht der Grund in Zeile 3, die offenen Positionen darunter.
+            val drei: CharSequence = if (pause) "Grund: " + s.grund.orEmpty().take(28) else o1
+            val vier: CharSequence = if (pause) o1 else o2
             val farbe = when (s.modus) {
                 "LIVE" -> GRUEN
                 "PAUSE" -> ORANGE
                 else -> ROT
             }
-            return V11Zeilen(eins, zwei, drei, farbe, farbeZwei)
+            return V11Zeilen(eins, zwei, drei, farbe, farbeZwei, vier)
         }
 
         fun zeichnen(ctx: Context, a: Anzeige, laedt: Boolean = false) {
@@ -165,6 +225,8 @@ class V11Widget : AppWidgetProvider() {
             v.setViewVisibility(R.id.v11_heute, if (z.zwei.isBlank()) View.GONE else View.VISIBLE)
             v.setTextViewText(R.id.v11_offen, z.drei)
             v.setViewVisibility(R.id.v11_offen, if (z.drei.isBlank()) View.GONE else View.VISIBLE)
+            v.setTextViewText(R.id.v11_offen2, z.vier)
+            v.setViewVisibility(R.id.v11_offen2, if (z.vier.isBlank()) View.GONE else View.VISIBLE)
             val farbe = z.farbe
 
             // Vermoegen (nur grosse Fassung, nur wenn schon einmal gerechnet): letzter Stand aus dem Speicher.
