@@ -7,7 +7,14 @@
     <string name="symbol_label">Kurs (Binance-Perp)</string>
     <string name="basis_label">Adresse des V11-Servers: nur https:// und der Name, ohne /dashboard (leer lassen = nur Kurs)</string>
     <string name="token_label">Widget-Schlüssel aus 20_WIDGET_SCHLUESSEL (nur Lesezugang, nicht das Dashboard-Passwort; Leerzeichen egal)</string>
-    <string name="token_gespeichert">gespeichert, leer lassen zum Behalten</string>
+    <string name="token_gespeichert">gespeichert (%1$s), leer lassen zum Behalten</string>
+    <string name="token_neu_eintippen">neuen Schlüssel eintippen</string>
+    <string name="schluessel_neu">Neuer Schlüssel: %1$d von 32 Zeichen (%2$s). Er wird beim Tippen auf den Knopf gespeichert und benutzt.</string>
+    <string name="schluessel_neu_laenge">Neuer Schlüssel: %1$d von 32 Zeichen (%2$s). Achtung: nicht 32 Zeichen, bitte prüfen.</string>
+    <string name="schluessel_gespeichert">Benutzt wird der gespeicherte Schlüssel %1$s. Feld leer lassen = ihn behalten, neuen eintippen = ihn ersetzen.</string>
+    <string name="schluessel_war_falsch">Der gespeicherte Schlüssel %1$s war falsch. Bitte den neuen Schlüssel vollständig eintippen.</string>
+    <string name="schluessel_keiner">Noch kein Schlüssel gespeichert.</string>
+    <string name="schluessel_falsch_feld">Schlüssel falsch – neuen Schlüssel eintippen</string>
     <string name="betraege_label">Beträge in USDT zeigen</string>
     <string name="speichern">Speichern und testen</string>
     <string name="teste">Teste …</string>

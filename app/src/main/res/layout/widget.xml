@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Grosse Fassung (ab etwa 150 dp Hoehe): Kurs, darunter Vermoegen (wenn ein Bestand da ist), darunter V11. -->
+<!-- Grosse Fassung (ab etwa 150 dp Hoehe): Kurs, darunter Vermoegen (wenn ein Bestand da ist), darunter V11.
+     Fassung 10: nichts wird abgeschnitten. Jede Zeile ist einzeilig und verkleinert ihre Schrift selbst (Autosize),
+     die Uhrzeit hat Vorrang vor dem Symbol, die V11-Angaben stehen auf bis zu drei kurzen Zeilen. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wurzel"
     android:layout_width="match_parent"
@@ -7,10 +9,10 @@
     android:background="@drawable/widget_bg"
     android:gravity="center_vertical"
     android:orientation="vertical"
-    android:paddingStart="16dp"
-    android:paddingTop="10dp"
-    android:paddingEnd="14dp"
-    android:paddingBottom="10dp">
+    android:paddingStart="14dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="8dp">
 
     <LinearLayout
         android:id="@+id/kursbereich"
@@ -24,10 +26,17 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <!-- Das Symbol nimmt nur den Platz, der neben Uhrzeit und Punkt frei bleibt, und wird notfalls kleiner. -->
             <TextView
                 android:id="@+id/symbol"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:autoSizeMaxTextSize="14sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:text="BTCUSDT"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp"
@@ -35,11 +44,11 @@
 
             <TextView
                 android:id="@+id/zeit"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
+                android:layout_marginStart="4dp"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:text="--:--"
                 android:textColor="#9E9E9E"
                 android:textSize="12sp" />
@@ -48,10 +57,11 @@
                 android:id="@+id/v11punkt"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingStart="6dp"
+                android:paddingStart="4dp"
+                android:singleLine="true"
                 android:text="●"
                 android:textColor="#616161"
-                android:textSize="12sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
         <TextView
@@ -59,7 +69,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:autoSizeMaxTextSize="26sp"
-            android:autoSizeMinTextSize="16sp"
+            android:autoSizeMinTextSize="12sp"
+            android:autoSizeStepGranularity="0.5sp"
             android:autoSizeTextType="uniform"
             android:maxLines="1"
             android:text="–"
@@ -69,21 +80,28 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/prozent"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:singleLine="true"
                 android:text=""
                 android:textColor="#9E9E9E"
                 android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/prozent24"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeMinTextSize="6sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
                 android:maxLines="1"
                 android:text=""
                 android:textColor="#757575"
@@ -95,7 +113,7 @@
         android:id="@+id/vbereich"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="5dp"
         android:orientation="vertical"
         android:visibility="gone">
 
@@ -108,17 +126,22 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:singleLine="true"
                 android:text="@string/vermoegen_titel"
                 android:textColor="#BDBDBD"
-                android:textSize="13sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/kvfuss"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
+                android:autoSizeMaxTextSize="10sp"
+                android:autoSizeMinTextSize="6sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
                 android:gravity="end"
                 android:maxLines="1"
                 android:text=""
@@ -131,7 +154,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:autoSizeMaxTextSize="24sp"
-            android:autoSizeMinTextSize="14sp"
+            android:autoSizeMinTextSize="12sp"
+            android:autoSizeStepGranularity="0.5sp"
             android:autoSizeTextType="uniform"
             android:maxLines="1"
             android:text="–"
@@ -142,6 +166,10 @@
             android:id="@+id/kvheute"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeMinTextSize="7sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
             android:maxLines="1"
             android:text=""
             android:textColor="#9E9E9E"
@@ -152,25 +180,51 @@
         android:id="@+id/v11bereich"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="5dp"
         android:orientation="vertical">
 
+        <!-- Zeile 1: Zustand und Zahl der offenen Positionen (bei Fehlern: kurzer Fehler) -->
         <TextView
             android:id="@+id/v11"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:maxLines="2"
+            android:autoSizeMaxTextSize="11sp"
+            android:autoSizeMinTextSize="7sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:maxLines="1"
             android:text="V11"
             android:textColor="#9E9E9E"
             android:textSize="11sp" />
 
+        <!-- Zeile 2: heute in $ und R (bei Fehlern: was zu tun ist) -->
+        <TextView
+            android:id="@+id/v11_heute"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="11sp"
+            android:autoSizeMinTextSize="7sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:maxLines="1"
+            android:text=""
+            android:textColor="#9E9E9E"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <!-- Zeile 3: offene Positionen kurz (oder Pausengrund) -->
         <TextView
             android:id="@+id/v11_offen"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="10sp"
+            android:autoSizeMinTextSize="7sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
             android:maxLines="1"
             android:text=""
             android:textColor="#BDBDBD"
-            android:textSize="10sp" />
+            android:textSize="10sp"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

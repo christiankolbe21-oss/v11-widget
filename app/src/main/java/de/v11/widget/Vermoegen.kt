@@ -146,6 +146,8 @@ object Vermoegen {
                     p.edit().putLong("v_sperre_bis", bis).apply(); "gesperrt bis " + Format.uhrzeit(bis)
                 }
                 e is HttpFehler && e.code == 404 -> "Bestand am Server noch nicht da"
+                // 502 = Caddy, wenn der Lese-Dienst steht (ohne Inhalt); 503 = Fehler im Dienst. Beides gleich behandeln.
+                e is HttpFehler && (e.code == 502 || e.code == 503) -> "Dienst antwortet nicht"
                 e is HttpFehler -> "Server: HTTP " + e.code
                 e.message == "unbekanntes Format" -> "Bestand: unbekanntes Format"
                 else -> "Server nicht erreichbar"

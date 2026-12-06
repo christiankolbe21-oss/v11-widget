@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Kleine Fassung (etwa so hoch wie das TradingView-Widget): Symbol und Zeit in einer Zeile, V11 nur als Punkt. -->
+<!-- Kleine Fassung (etwa so hoch wie das TradingView-Widget): Symbol und Zeit in einer Zeile, V11 nur als Punkt.
+     Fassung 10: Uhrzeit hat Vorrang, Symbol, Kurs und 24h verkleinern sich statt abgeschnitten zu werden. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wurzel"
     android:layout_width="match_parent"
@@ -26,8 +27,14 @@
 
             <TextView
                 android:id="@+id/symbol"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:autoSizeMaxTextSize="14sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:text="BTCUSDT"
                 android:textColor="#FFFFFF"
                 android:textSize="14sp"
@@ -35,11 +42,11 @@
 
             <TextView
                 android:id="@+id/zeit"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
+                android:layout_marginStart="4dp"
                 android:maxLines="1"
+                android:singleLine="true"
                 android:text="--:--"
                 android:textColor="#9E9E9E"
                 android:textSize="12sp" />
@@ -48,16 +55,21 @@
                 android:id="@+id/v11punkt"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingStart="6dp"
+                android:paddingStart="4dp"
+                android:singleLine="true"
                 android:text="●"
                 android:textColor="#616161"
-                android:textSize="12sp" />
+                android:textSize="10sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/preis"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="24sp"
+            android:autoSizeMinTextSize="12sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
             android:maxLines="1"
             android:text="–"
             android:textColor="#FFFFFF"
@@ -72,15 +84,21 @@
                 android:id="@+id/prozent"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:singleLine="true"
                 android:text=""
                 android:textColor="#9E9E9E"
                 android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/prozent24"
-                android:layout_width="wrap_content"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:autoSizeMaxTextSize="11sp"
+                android:autoSizeMinTextSize="6sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
                 android:maxLines="1"
                 android:text=""
                 android:textColor="#757575"
@@ -124,6 +142,12 @@
 
         <TextView
             android:id="@+id/v11"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="" />
+
+        <TextView
+            android:id="@+id/v11_heute"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="" />

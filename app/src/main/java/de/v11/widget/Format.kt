@@ -34,6 +34,22 @@ object Format {
         return (if (x > 0) "+" else "") + nf.format(x) + " USDT"
     }
 
+    /** Kurz fuer die schmale Widget-Zeile: USDT als $. */
+    fun dollar(x: Double): String {
+        val nf = NumberFormat.getNumberInstance(de)
+        nf.minimumFractionDigits = 2
+        nf.maximumFractionDigits = 2
+        return (if (x > 0) "+" else "") + nf.format(x) + " $"
+    }
+
+    /** Ganze Euro (fuer "Heute" im schmalen Kurs-Widget). */
+    fun euroGanz(x: Double, vorzeichen: Boolean = false): String {
+        val nf = NumberFormat.getNumberInstance(de)
+        nf.maximumFractionDigits = 0
+        val g = Math.round(x).toDouble()
+        return (if (vorzeichen && g > 0) "+" else "") + nf.format(g) + " €"
+    }
+
     fun r(x: Double): String {
         val nf = NumberFormat.getNumberInstance(de)
         nf.minimumFractionDigits = 1

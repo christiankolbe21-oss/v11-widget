@@ -29,6 +29,9 @@ class V11Widget : AppWidgetProvider() {
         Planer.stoppen(context)
     }
 
+    /** Die V11-Angaben auf drei kurzen Zeilen, damit in einem schmalen Widget nichts abgeschnitten wird. */
+    data class V11Zeilen(val eins: String, val zwei: String, val drei: String, val farbe: String, val farbeZwei: String)
+
     companion object {
         private const val GRUEN = "#26A69A"
         private const val ROT = "#F23645"
@@ -60,6 +63,65 @@ class V11Widget : AppWidgetProvider() {
             } else {
                 baue(R.layout.widget)
             }
+
+        /**
+         * Offene Positionen kurz, nie abgeschnitten:
+         * 1. alle einzeln ("BTC L +0,4 · ETH S -0,2"), wenn das in eine Zeile passt;
+         * 2. sonst die Summe der offenen R, wenn jede Position ein R hat;
+         * 3. sonst nach Seiten ("L: BTC SOL · S: ETH");
+         * 4. passt auch das nicht, keine dritte Zeile (die Zahl steht schon in Zeile 1).
+         */
+        fun offenZeile(s: V11Stand): String {
+            if (s.offenKurz.isEmpty()) return ""
+            val voll = s.offenKurz.joinToString(" · ")
+            if (voll.length <= MAX_ZEICHEN) return voll
+            s.offenR?.let { return "offen zusammen " + Format.r(it) }
+            val gruppen = s.offenSeiten.groupBy({ it.second }, { it.first })
+            val seiten = listOf("L", "S").mapNotNull { k -> gruppen[k]?.let { "$k: " + it.joinToString(" ") } } +
+                gruppen.filterKeys { it != "L" && it != "S" }.map { (k, v) -> "$k: " + v.joinToString(" ") }
+            val kurz = seiten.joinToString(" · ")
+            return if (kurz.length <= MAX_ZEICHEN) kurz else ""
+        }
+
+        /** So viele Zeichen passen bei 7 sp sicher in ein 2 Spalten breites Widget (etwa 110 dp Text). */
+        private const val MAX_ZEICHEN = 30
+
+        fun v11Zeilen(a: Anzeige): V11Zeilen {
+            if (!a.v11Eingerichtet) return V11Zeilen("V11", "tippen zum Einrichten", "", GRAU, GRAU)
+            val s = a.v11
+            if (s == null) {
+                val t = a.v11Fehler ?: "nicht erreichbar"
+                val (kurz, was) = when {
+                    t == "Schlüssel falsch" -> "Schlüssel falsch" to "in der App neu eintippen"
+                    t == "Zugang am Server noch nicht frei" -> "kein Zugang" to "am Server noch nicht frei"
+                    t.startsWith("gesperrt bis") -> "gesperrt" to t.removePrefix("gesperrt").trim()
+                    t == "Bot antwortet nicht" -> "keine Antwort" to "Bot antwortet nicht"
+                    t == "nicht erreichbar" -> "nicht erreichbar" to ""
+                    else -> "Fehler" to t
+                }
+                val f = if (t.startsWith("gesperrt")) ORANGE else ROT
+                return V11Zeilen("V11 ● $kurz", was, "", f, f)
+            }
+            val zustand = when (s.modus) {
+                "LIVE" -> "läuft"
+                "PAUSE" -> "Pause"
+                else -> s.modus.lowercase()
+            }
+            val eins = "V11 ● $zustand · " + (if (s.offen == 0) "nichts offen" else "${s.offen} offen")
+            val heute = mutableListOf<String>()
+            if (a.betraegeZeigen && s.heuteUsdt != null) heute.add(Format.dollar(s.heuteUsdt))
+            if (s.heuteR != null) heute.add(Format.r(s.heuteR))
+            val zwei = if (heute.isEmpty()) "" else "heute " + heute.joinToString(" · ")
+            val wert = s.heuteR ?: s.heuteUsdt ?: 0.0
+            val farbeZwei = if (wert > 0) GRUEN else if (wert < 0) ROT else GRAU
+            val drei = if (s.modus == "PAUSE" && !s.grund.isNullOrBlank()) "Grund: " + s.grund.take(28) else offenZeile(s)
+            val farbe = when (s.modus) {
+                "LIVE" -> GRUEN
+                "PAUSE" -> ORANGE
+                else -> ROT
+            }
+            return V11Zeilen(eins, zwei, drei, farbe, farbeZwei)
+        }
 
         fun zeichnen(ctx: Context, a: Anzeige, laedt: Boolean = false) {
             val v = jeGroesse(ctx) { layout -> baue(ctx, a, layout, laedt) }
@@ -95,42 +157,15 @@ class V11Widget : AppWidgetProvider() {
                 v.setTextViewText(R.id.prozent24, "")
             }
 
-            val zeile: String
-            val farbe: String
-            when {
-                !a.v11Eingerichtet -> { zeile = "V11: tippen zum Einrichten"; farbe = GRAU }
-                a.v11 == null -> {
-                    zeile = "V11 ● " + (a.v11Fehler ?: "nicht erreichbar")
-                    farbe = if (a.v11Fehler?.startsWith("gesperrt") == true) ORANGE else ROT
-                }
-                else -> {
-                    val s = requireNotNull(a.v11)
-                    val teile = mutableListOf<String>()
-                    teile.add(
-                        when (s.modus) {
-                            "LIVE" -> "V11 ● läuft"
-                            "PAUSE" -> "V11 ● Pause" + (if (s.grund.isNullOrBlank()) "" else " (" + s.grund.take(24) + ")")
-                            else -> "V11 ● " + s.modus.lowercase()
-                        }
-                    )
-                    teile.add(if (s.offen == 0) "nichts offen" else "${s.offen} offen")
-                    val heute = mutableListOf<String>()
-                    if (a.betraegeZeigen && s.heuteUsdt != null) heute.add(Format.usdt(s.heuteUsdt))
-                    if (s.heuteR != null) heute.add(Format.r(s.heuteR))
-                    if (heute.isNotEmpty()) teile.add("heute " + heute.joinToString(" / "))
-                    zeile = teile.joinToString(" · ")
-                    farbe = when (s.modus) {
-                        "LIVE" -> GRUEN
-                        "PAUSE" -> ORANGE
-                        else -> ROT
-                    }
-                }
-            }
-            v.setTextViewText(R.id.v11, zeile)
-            v.setTextColor(R.id.v11, Color.parseColor(farbe))
-            val offenText = a.v11?.offenText ?: ""
-            v.setTextViewText(R.id.v11_offen, offenText)
-            v.setViewVisibility(R.id.v11_offen, if (offenText.isBlank()) View.GONE else View.VISIBLE)
+            val z = v11Zeilen(a)
+            v.setTextViewText(R.id.v11, z.eins)
+            v.setTextColor(R.id.v11, Color.parseColor(z.farbe))
+            v.setTextViewText(R.id.v11_heute, z.zwei)
+            v.setTextColor(R.id.v11_heute, Color.parseColor(z.farbeZwei))
+            v.setViewVisibility(R.id.v11_heute, if (z.zwei.isBlank()) View.GONE else View.VISIBLE)
+            v.setTextViewText(R.id.v11_offen, z.drei)
+            v.setViewVisibility(R.id.v11_offen, if (z.drei.isBlank()) View.GONE else View.VISIBLE)
+            val farbe = z.farbe
 
             // Vermoegen (nur grosse Fassung, nur wenn schon einmal gerechnet): letzter Stand aus dem Speicher.
             val vm = try { Vermoegen.ausSpeicher(ctx) } catch (e: Exception) { null }
@@ -140,12 +175,19 @@ class V11Widget : AppWidgetProvider() {
                 v.setTextViewText(R.id.kvsumme, Format.euro(vm.summe))
                 val h = vm.heuteEur ?: 0.0
                 val pfeil = if (h > 0) "↗ " else if (h < 0) "↘ " else ""
-                v.setTextViewText(R.id.kvheute, "Heute " + pfeil + Format.prozent(vm.heuteProzent ?: 0.0) + "  " + Format.euro(h, vorzeichen = true))
+                v.setTextViewText(R.id.kvheute, "Heute " + pfeil + Format.prozent(vm.heuteProzent ?: 0.0) + " · " + Format.euroGanz(h, vorzeichen = true))
                 v.setTextColor(R.id.kvheute, Color.parseColor(if (h > 0) GRUEN else if (h < 0) ROT else GRAU))
-                val fuss = mutableListOf<String>()
-                if (vm.zeit > 0 && Format.uhrzeit(vm.zeit) != Format.uhrzeit(a.kursZeit)) fuss.add(Format.uhrzeit(vm.zeit))
-                if (vm.gesamt > 0 && vm.live < vm.gesamt) fuss.add("live ${vm.live}/${vm.gesamt}")
-                v.setTextViewText(R.id.kvfuss, fuss.joinToString(" · "))
+                val andereZeit = vm.zeit > 0 && Format.uhrzeit(vm.zeit) != Format.uhrzeit(a.kursZeit)
+                val nichtAlleLive = vm.gesamt > 0 && vm.live < vm.gesamt
+                v.setTextViewText(
+                    R.id.kvfuss,
+                    when {
+                        andereZeit && nichtAlleLive -> Format.uhrzeit(vm.zeit) + " · ${vm.live}/${vm.gesamt}"
+                        andereZeit -> Format.uhrzeit(vm.zeit)
+                        nichtAlleLive -> "live ${vm.live}/${vm.gesamt}"
+                        else -> ""
+                    },
+                )
             }
             v.setTextColor(R.id.v11punkt, Color.parseColor(if (a.v11Eingerichtet) farbe else "#616161"))
 

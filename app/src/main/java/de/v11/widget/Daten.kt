@@ -16,6 +16,9 @@ data class V11Stand(
     val grund: String?,         // kurzer Pausengrund, falls vorhanden
     val offen: Int,
     val offenText: String,      // z. B. "BTC long +0,4 R"
+    val offenKurz: List<String> = emptyList(),  // z. B. "BTC L +0,4" (fuer die schmale Widget-Zeile)
+    val offenR: Double? = null,                 // Summe der offenen R, nur wenn jede offene Position ein R hat
+    val offenSeiten: List<Pair<String, String>> = emptyList(),  // (Coin, "L"/"S") fuer die Kurzform nach Seiten
     val heuteUsdt: Double?,
     val heuteR: Double?,
 )
@@ -92,11 +95,23 @@ object Daten {
         val bot = j.getJSONObject("bot")
         val offen = j.optJSONArray("offen")
         val teile = mutableListOf<String>()
+        val kurz = mutableListOf<String>()
+        val seiten = mutableListOf<Pair<String, String>>()
+        var summeR = 0.0
+        var alleMitR = true
         if (offen != null) {
             for (i in 0 until offen.length()) {
                 val o = offen.getJSONObject(i)
                 val r = if (o.isNull("r")) "" else " " + Format.r(o.getDouble("r"))
                 teile.add(o.optString("coin") + " " + o.optString("seite") + r)
+                val seite = when (o.optString("seite").lowercase()) {
+                    "long" -> "L"
+                    "short" -> "S"
+                    else -> o.optString("seite").take(1).uppercase()
+                }
+                kurz.add((o.optString("coin") + " " + seite + r.removeSuffix(" R")).trim())
+                seiten.add(o.optString("coin") to seite)
+                if (o.isNull("r")) alleMitR = false else summeR += o.getDouble("r")
             }
         }
         val heute = j.optJSONObject("heute")
@@ -105,6 +120,9 @@ object Daten {
             grund = if (bot.isNull("pause_grund")) null else bot.optString("pause_grund"),
             offen = offen?.length() ?: 0,
             offenText = teile.joinToString(", "),
+            offenKurz = kurz,
+            offenR = if (kurz.isNotEmpty() && alleMitR) summeR else null,
+            offenSeiten = seiten,
             heuteUsdt = if (heute == null || heute.isNull("usdt")) null else heute.getDouble("usdt"),
             heuteR = if (heute == null || heute.isNull("r")) null else heute.getDouble("r"),
         )
@@ -163,7 +181,8 @@ object Daten {
                 val bis = jetzt + 1000L * (e.warteS ?: 60L).coerceIn(30L, 3600L)
                 p.edit().putLong("v11_sperre_bis", bis).apply(); "gesperrt bis " + Format.uhrzeit(bis)
             }
-            e is HttpFehler && e.code == 503 -> "Bot antwortet nicht"
+            // 502 kommt vom Caddy, wenn der Dienst dahinter steht (ohne Inhalt), 503 vom Dienst selbst.
+            e is HttpFehler && (e.code == 502 || e.code == 503) -> "Bot antwortet nicht"
             e is HttpFehler -> "HTTP " + e.code
             e.message == "unbekanntes Format" -> "unbekanntes Format"
             else -> "nicht erreichbar"

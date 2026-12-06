@@ -2,7 +2,10 @@ package de.v11.widget
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -27,7 +30,10 @@ class EinstellungenActivity : Activity() {
         basis.setText(p.getString("basis", ""))
         symbol.setText(p.getString("symbol", Daten.SYMBOL_STANDARD))
         betraege.isChecked = p.getBoolean("betraege", true)
-        if (!p.getString("token", "").isNullOrBlank()) token.hint = getString(R.string.token_gespeichert)
+        val tokenInfo = findViewById<TextView>(R.id.token_info)
+        val zeigeToken = { schluesselInfo(token, tokenInfo, p.getString("token", "") ?: "", p.getBoolean("v11_schluessel_falsch", false)) }
+        beobachte(token, zeigeToken)
+        zeigeToken()
         val fz = p.getLong("fehler_zeit", 0L)
         val vz = p.getLong("v11_fehler_zeit", 0L)
         ergebnis.text = "Letzter Kurs: " + Format.uhrzeit(p.getLong("kurs_zeit", 0L)) +
@@ -38,7 +44,10 @@ class EinstellungenActivity : Activity() {
         val vtoken = findViewById<EditText>(R.id.vtoken)
         val vergebnis = findViewById<TextView>(R.id.vergebnis)
         vbasis.setText(p.getString("v_basis", ""))
-        if (!p.getString("v_token", "").isNullOrBlank()) vtoken.hint = getString(R.string.token_gespeichert)
+        val vtokenInfo = findViewById<TextView>(R.id.vtoken_info)
+        val zeigeVtoken = { schluesselInfo(vtoken, vtokenInfo, p.getString("v_token", "") ?: "", p.getBoolean("v_schluessel_falsch", false)) }
+        beobachte(vtoken, zeigeVtoken)
+        zeigeVtoken()
         val bq = p.getString("v_bestand_quelle", null)
         if (bq != null) vergebnis.text = "Bestand von: " + bq + ", geladen " + Format.uhrzeit(p.getLong("v_bestand_zeit", 0L)) +
             (p.getString("v_fehler_text", null)?.let { "\nLetzter Fehler: $it" } ?: "")
@@ -56,9 +65,14 @@ class EinstellungenActivity : Activity() {
             if (b.isEmpty()) e.remove("v_token")
             e.apply()
             Vermoegen.freigeben(this)
+            val benutzt = welcherSchluessel(t, p.getString("v_token", "") ?: "")
             vtoken.setText("")
-            if (!p.getString("v_token", "").isNullOrBlank()) vtoken.hint = getString(R.string.token_gespeichert)
-            vergebnisLaden(vergebnis)
+            vtoken.error = null
+            zeigeVtoken()
+            vergebnisLaden(vergebnis, benutzt) {
+                if (p.getBoolean("v_schluessel_falsch", false)) schluesselFalsch(vtoken)
+                zeigeVtoken()
+            }
         }
 
         findViewById<Button>(R.id.vdatei).setOnClickListener {
@@ -85,8 +99,10 @@ class EinstellungenActivity : Activity() {
             if (b.isEmpty()) e.remove("token")
             e.apply()
             Daten.v11Freigeben(this)
+            val benutzt = welcherSchluessel(t, p.getString("token", "") ?: "")
             token.setText("")
-            if (!p.getString("token", "").isNullOrBlank()) token.hint = getString(R.string.token_gespeichert)
+            token.error = null
+            zeigeToken()
             ergebnis.text = getString(R.string.teste)
             Thread {
                 val text = try {
@@ -98,7 +114,7 @@ class EinstellungenActivity : Activity() {
                             val v = Daten.holeV11(b, tk)
                             "\nV11: " + v.modus + ", " + v.offen + " offen"
                         } catch (ex: Exception) {
-                            "\nV11: " + Daten.v11Fehler(this, ex)
+                            "\nV11: " + Daten.v11Fehler(this, ex) + " (benutzt: $benutzt)"
                         }
                     } else {
                         z += "\nV11 nicht eingerichtet (nur Kurs)."
@@ -107,30 +123,81 @@ class EinstellungenActivity : Activity() {
                 } catch (ex: Exception) {
                     "Kurs nicht erreichbar: " + (ex.message ?: "Fehler")
                 }
-                runOnUiThread { ergebnis.text = text }
+                runOnUiThread {
+                    ergebnis.text = text
+                    if (p.getBoolean("v11_schluessel_falsch", false)) schluesselFalsch(token)
+                    zeigeToken()
+                }
                 Planer.regelmaessig(this)
                 Planer.sofort(this)
             }.start()
         }
     }
 
-    private fun vergebnisLaden(vergebnis: TextView) {
+    /** Welcher Schluessel beim Test benutzt wird: der eben eingetippte oder der gespeicherte. Nur die letzten 4 Zeichen. */
+    private fun welcherSchluessel(neu: String, gespeichert: String): String = when {
+        neu.isNotEmpty() -> "neuer Schlüssel " + ende(neu)
+        gespeichert.isNotEmpty() -> "gespeicherter Schlüssel " + ende(gespeichert)
+        else -> "kein Schlüssel"
+    }
+
+    private fun ende(t: String): String = "…" + t.takeLast(4)
+
+    /** Zeigt unter dem Feld, welcher Schluessel benutzt wird. Nie den ganzen Schluessel, hoechstens die letzten 4 Zeichen. */
+    private fun schluesselInfo(feld: EditText, info: TextView, gespeichert: String, falsch: Boolean) {
+        val neu = Daten.schluesselNormal(feld.text.toString())
+        var rot = false
+        info.text = when {
+            neu.isNotEmpty() && neu.length != 32 -> { rot = true; getString(R.string.schluessel_neu_laenge, neu.length, ende(neu)) }
+            neu.isNotEmpty() -> getString(R.string.schluessel_neu, neu.length, ende(neu))
+            gespeichert.isNotEmpty() && falsch -> { rot = true; getString(R.string.schluessel_war_falsch, ende(gespeichert)) }
+            gespeichert.isNotEmpty() -> getString(R.string.schluessel_gespeichert, ende(gespeichert))
+            else -> getString(R.string.schluessel_keiner)
+        }
+        info.setTextColor(Color.parseColor(if (rot) "#F23645" else "#9E9E9E"))
+        feld.hint = when {
+            gespeichert.isNotEmpty() && falsch -> getString(R.string.token_neu_eintippen)
+            gespeichert.isNotEmpty() -> getString(R.string.token_gespeichert, ende(gespeichert))
+            else -> ""
+        }
+    }
+
+    /** Nach "Schluessel falsch": Feld leeren, rot markieren und zum Eintippen bereit machen. */
+    private fun schluesselFalsch(feld: EditText) {
+        feld.setText("")
+        feld.error = getString(R.string.schluessel_falsch_feld)
+        feld.requestFocus()
+    }
+
+    private fun beobachte(feld: EditText, neuZeigen: () -> Unit) {
+        feld.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) = neuZeigen()
+        })
+    }
+
+    private fun vergebnisLaden(vergebnis: TextView, benutzt: String? = null, danach: (() -> Unit)? = null) {
         vergebnis.text = getString(R.string.teste)
         Thread {
             val text = try {
                 val a = Vermoegen.holen(this, erzwingen = true)
                 VermoegenWidget.zeichnen(this, a)
                 Planer.sofort(this)   // zeichnet auch das Kurs-Widget mit dem Vermoegen neu
+                val mit = if (benutzt != null && a.fehler != null) " (benutzt: $benutzt)" else ""
                 if (a.summe == null) {
-                    "Kein Bestand: " + (a.fehler ?: "weder Server noch Datei eingerichtet")
+                    "Kein Bestand: " + (a.fehler ?: "weder Server noch Datei eingerichtet") + mit
                 } else {
                     "Summe " + Format.euro(a.summe) + ", heute " + Format.euro(a.heuteEur ?: 0.0, vorzeichen = true) +
-                        (a.fehler?.let { "\nServer: $it (es zählt der zuletzt geladene Bestand)" } ?: "") + "\n\n" + Vermoegen.pruefliste(a)
+                        (a.fehler?.let { "\nServer: $it$mit (es zählt der zuletzt geladene Bestand)" } ?: "") + "\n\n" + Vermoegen.pruefliste(a)
                 }
             } catch (ex: Exception) {
                 "Fehler: " + (ex.message ?: ex.javaClass.simpleName)
             }
-            runOnUiThread { vergebnis.text = text }
+            runOnUiThread {
+                vergebnis.text = text
+                danach?.invoke()
+            }
         }.start()
     }
 
