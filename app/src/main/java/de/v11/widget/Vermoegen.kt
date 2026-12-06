@@ -297,6 +297,7 @@ object Vermoegen {
             val tb = if (k.has("tagesbeginn_usdt") && !k.isNull("tagesbeginn_usdt")) k.getDouble("tagesbeginn_usdt") else null
             val zeit = zeitAus(k.optString("stand_utc", null)).takeIf { it > 0 } ?: p.getLong("v11_ok_zeit", jetzt)
             p.edit().putString("k_usdt", usdt.toString()).putString("k_tb", tb?.toString()).putLong("k_zeit", zeit).apply()
+            if (jetzt - zeit > 24 * 3600_000L) return null   // Lesezugang seit einem Tag ohne neuen Stand
             return Konto(usdt, tb, zeit, jetzt - zeit > 30 * 60_000L)
         }
         val alt = p.getString("k_usdt", null)?.toDoubleOrNull() ?: return null
@@ -349,7 +350,8 @@ object Vermoegen {
             val kurs = eurUsdt(ctx)
             if (kurs != null && kurs > 0) {
                 kontoEur = konto.usdt / kurs
-                if (konto.tagesbeginn != null) kontoHeute = (konto.usdt - konto.tagesbeginn) / kurs
+                // Nur wenn die Messung von heute ist (sonst waere es die Aenderung eines anderen Tages).
+                if (konto.tagesbeginn != null && heuteGehandelt(konto.zeit / 1000)) kontoHeute = (konto.usdt - konto.tagesbeginn) / kurs
                 if (konto.alt) kontoAusfall = 1
                 kontoText = (if (konto.alt) "– " else "✓ ") + "Bitunix (V11): Stand " + Format.uhrzeit(konto.zeit) +
                     ", EUR/USDT " + Format.preis(kurs) + (if (konto.tagesbeginn == null) ", ohne Tagesbeginn (Heute zählt 0)" else "") +
