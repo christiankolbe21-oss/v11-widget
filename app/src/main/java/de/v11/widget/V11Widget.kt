@@ -92,9 +92,16 @@ class V11Widget : AppWidgetProvider() {
 
         private fun eintrag(p: OffenPos): String = p.coin + " " + p.seite + (p.r?.let { " " + Format.r(it).removeSuffix(" R") } ?: "")
 
-        /** Eine Gruppe "L BTC SOL XRP": die Coins grün/rot nach dem Vorzeichen ihres R (grau ohne R). */
-        private fun gruppe(sb: SpannableStringBuilder, seite: String, liste: List<OffenPos>) {
-            sb.append(seite)
+        /** "Long"/"Short" ausgeschrieben, wenn Platz ist, sonst "L"/"S". */
+        private fun seitenName(seite: String, lang: Boolean): String = if (!lang) seite else when (seite) {
+            "L" -> "Long"
+            "S" -> "Short"
+            else -> seite
+        }
+
+        /** Eine Gruppe "Short BNB BTC ETH": die Coins grün/rot nach dem Vorzeichen ihres R (grau ohne R). */
+        private fun gruppe(sb: SpannableStringBuilder, seite: String, liste: List<OffenPos>, lang: Boolean = true) {
+            sb.append(seitenName(seite, lang))
             for (p in liste) {
                 sb.append(" ")
                 anhaengen(sb, p.coin, rFarbe(p.r))
@@ -104,7 +111,7 @@ class V11Widget : AppWidgetProvider() {
         /**
          * Die offenen Positionen auf einer (notfalls zwei) Zeilen, nie abgeschnitten:
          * 1. passt es, jede Position mit R ("BTC L +1,2 · ETH S -0,3"), farbig nach Vorzeichen;
-         * 2. sonst nach Seiten ("L BTC SOL XRP · S ETH BNB"), jeder Coin grün/rot nach seinem R;
+         * 2. sonst nach Seiten ("Long BTC SOL · Short ETH", bei wenig Platz "L …"/"S …"), jeder Coin grün/rot nach seinem R;
          * 3. ist auch das zu lang, Long auf der einen und Short auf der zweiten Zeile.
          * Die Summe der offenen R steht in Zeile 1.
          */
@@ -122,12 +129,14 @@ class V11Widget : AppWidgetProvider() {
             }
             val gruppen = pos.groupBy { it.seite }
             val reihenfolge = listOf("L", "S").filter { gruppen.containsKey(it) } + gruppen.keys.filter { it != "L" && it != "S" }
-            val laenge = reihenfolge.sumOf { k -> k.length + gruppen.getValue(k).sumOf { it.coin.length + 1 } } + 3 * (reihenfolge.size - 1)
-            if (laenge <= MAX_ZEICHEN || reihenfolge.size < 2) {
+            fun laenge(lang: Boolean) =
+                reihenfolge.sumOf { k -> seitenName(k, lang).length + gruppen.getValue(k).sumOf { it.coin.length + 1 } } + 3 * (reihenfolge.size - 1)
+            val lang = laenge(true) <= MAX_ZEICHEN
+            if (lang || laenge(false) <= MAX_ZEICHEN || reihenfolge.size < 2) {
                 val sb = SpannableStringBuilder()
                 reihenfolge.forEachIndexed { i, k ->
                     if (i > 0) sb.append(" · ")
-                    gruppe(sb, k, gruppen.getValue(k))
+                    gruppe(sb, k, gruppen.getValue(k), lang)
                 }
                 return sb to ""
             }
