@@ -112,6 +112,9 @@ object Vermoegen {
         null
     }
 
+    /** Vermoegen rechnen, sobald ein Bestand da ist oder der Server eingerichtet ist (fuer beide Widgets). */
+    fun aktiv(ctx: Context): Boolean = serverEingerichtet(ctx) || File(ctx.filesDir, DATEI).exists()
+
     fun serverEingerichtet(ctx: Context): Boolean {
         val p = prefs(ctx)
         return !p.getString("v_basis", "").isNullOrBlank() && !p.getString("v_token", "").isNullOrBlank()

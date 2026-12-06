@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.util.SizeF
+import android.view.View
 import android.widget.RemoteViews
 
 class V11Widget : AppWidgetProvider() {
@@ -127,7 +128,25 @@ class V11Widget : AppWidgetProvider() {
             }
             v.setTextViewText(R.id.v11, zeile)
             v.setTextColor(R.id.v11, Color.parseColor(farbe))
-            v.setTextViewText(R.id.v11_offen, a.v11?.offenText ?: "")
+            val offenText = a.v11?.offenText ?: ""
+            v.setTextViewText(R.id.v11_offen, offenText)
+            v.setViewVisibility(R.id.v11_offen, if (offenText.isBlank()) View.GONE else View.VISIBLE)
+
+            // Vermoegen (nur grosse Fassung, nur wenn schon einmal gerechnet): letzter Stand aus dem Speicher.
+            val vm = try { Vermoegen.ausSpeicher(ctx) } catch (e: Exception) { null }
+            val zeigen = layout == R.layout.widget && vm?.summe != null
+            v.setViewVisibility(R.id.vbereich, if (zeigen) View.VISIBLE else View.GONE)
+            if (zeigen && vm != null && vm.summe != null) {
+                v.setTextViewText(R.id.kvsumme, Format.euro(vm.summe))
+                val h = vm.heuteEur ?: 0.0
+                val pfeil = if (h > 0) "↗ " else if (h < 0) "↘ " else ""
+                v.setTextViewText(R.id.kvheute, "Heute " + pfeil + Format.prozent(vm.heuteProzent ?: 0.0) + "  " + Format.euro(h, vorzeichen = true))
+                v.setTextColor(R.id.kvheute, Color.parseColor(if (h > 0) GRUEN else if (h < 0) ROT else GRAU))
+                val fuss = mutableListOf<String>()
+                if (vm.zeit > 0 && Format.uhrzeit(vm.zeit) != Format.uhrzeit(a.kursZeit)) fuss.add(Format.uhrzeit(vm.zeit))
+                if (vm.gesamt > 0 && vm.live < vm.gesamt) fuss.add("live ${vm.live}/${vm.gesamt}")
+                v.setTextViewText(R.id.kvfuss, fuss.joinToString(" · "))
+            }
             v.setTextColor(R.id.v11punkt, Color.parseColor(if (a.v11Eingerichtet) farbe else "#616161"))
 
             v.setOnClickPendingIntent(R.id.wurzel, klickAktualisieren(ctx))

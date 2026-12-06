@@ -23,7 +23,7 @@ class AktualisierenActivity : Activity() {
         } catch (e: Exception) {
             // nur Anzeige
         }
-        val vermoegen = try { VermoegenWidget.vorhanden(ctx) } catch (e: Exception) { false }
+        val vermoegen = try { Vermoegen.aktiv(ctx) } catch (e: Exception) { false }
         if (vermoegen) try {
             VermoegenWidget.zeichnen(ctx, Vermoegen.ausSpeicher(ctx), laedt = true)
         } catch (e: Exception) {
@@ -32,13 +32,16 @@ class AktualisierenActivity : Activity() {
         val haupt = Handler(Looper.getMainLooper())
         haupt.postDelayed({ schliessen() }, if (vermoegen) 25_000 else 12_000)
         Thread {
+            var anzeige: Anzeige? = null
             try {
-                V11Widget.zeichnen(ctx, Daten.holen(ctx))
+                anzeige = Daten.holen(ctx)
+                V11Widget.zeichnen(ctx, anzeige)
             } catch (e: Exception) {
                 Daten.fehlerMerken(ctx, e)
             }
             if (vermoegen) try {
                 VermoegenWidget.zeichnen(ctx, Vermoegen.holen(ctx))
+                anzeige?.let { V11Widget.zeichnen(ctx, it) }   // grosse Fassung zeigt das Vermoegen mit
             } catch (e: Exception) {
                 Daten.fehlerMerken(ctx, e)
             }

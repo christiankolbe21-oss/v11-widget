@@ -88,6 +88,33 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Vermoegen nur in der grossen Fassung; hier unsichtbar, damit dieselben IDs vorhanden sind. -->
+    <LinearLayout
+        android:id="@+id/vbereich"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/kvfuss"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="" />
+
+        <TextView
+            android:id="@+id/kvsumme"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="" />
+
+        <TextView
+            android:id="@+id/kvheute"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="" />
+    </LinearLayout>
+
     <LinearLayout
         android:id="@+id/v11bereich"
         android:layout_width="match_parent"

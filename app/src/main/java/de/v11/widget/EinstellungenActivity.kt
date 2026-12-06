@@ -120,6 +120,7 @@ class EinstellungenActivity : Activity() {
             val text = try {
                 val a = Vermoegen.holen(this, erzwingen = true)
                 VermoegenWidget.zeichnen(this, a)
+                Planer.sofort(this)   // zeichnet auch das Kurs-Widget mit dem Vermoegen neu
                 if (a.summe == null) {
                     "Kein Bestand: " + (a.fehler ?: "weder Server noch Datei eingerichtet")
                 } else {
