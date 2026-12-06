@@ -85,6 +85,72 @@
             android:text="" />
 
         <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:text="@string/vermoegen_kopf"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/vermoegen_erklaerung"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/vbasis_label" />
+
+        <EditText
+            android:id="@+id/vbasis"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="https://…"
+            android:inputType="textUri|textNoSuggestions"
+            android:maxLines="1" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/vtoken_label" />
+
+        <EditText
+            android:id="@+id/vtoken"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:importantForAutofill="no"
+            android:inputType="textPassword|textNoSuggestions"
+            android:maxLines="1" />
+
+        <Button
+            android:id="@+id/vpruefen"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/vpruefen" />
+
+        <Button
+            android:id="@+id/vdatei"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/vdatei" />
+
+        <TextView
+            android:id="@+id/vergebnis"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text=""
+            android:textIsSelectable="true"
+            android:textSize="13sp" />
+
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"

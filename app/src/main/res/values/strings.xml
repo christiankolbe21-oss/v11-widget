@@ -14,4 +14,14 @@
     <string name="nur_https">Die Adresse muss mit https:// beginnen, z. B. https://name.de</string>
     <string name="akku">Steht im Widget die Uhrzeit orange mit ⚠, kam der letzte Abruf nicht durch (oben steht der Fehler). Hilft oft: App-Info → Akku → „Nicht eingeschränkt“.</string>
     <string name="hinweis">Adresse und Schlüssel bleiben nur auf diesem Handy, in den privaten Einstellungen der App. Die App sendet nichts außer den Abfragen an Binance und an dein Dashboard.</string>
+    <string name="vermoegen_widget_name">V11 Vermögen</string>
+    <string name="vermoegen_beschreibung">Gesamtvermögen live: Bestand der Vermögensseite, Kurse von Yahoo und Binance</string>
+    <string name="vermoegen_titel">Vermögen</string>
+    <string name="vermoegen_heute">Heute</string>
+    <string name="vermoegen_kopf">Vermögen (zweites Widget „V11 Vermögen“)</string>
+    <string name="vermoegen_erklaerung">Der Bestand (Stückzahlen und Bargeld) kommt von deiner Vermögensseite, die Kurse holt die App selbst: Aktien und ETFs von Yahoo Finance (deutsche Börsen etwa 15 Minuten verzögert), Bitcoin von Binance. Werte ohne Live-Kurs zählen mit dem Kurs vom letzten Stand. „Heute“ zählt nur Werte, die heute gehandelt wurden.</string>
+    <string name="vbasis_label">Adresse der Vermögensseite: nur https:// und der Name</string>
+    <string name="vtoken_label">Vermögens-Schlüssel (nur Lesezugang für den Bestand)</string>
+    <string name="vdatei">Bestand aus Datei laden</string>
+    <string name="vpruefen">Vermögen prüfen</string>
 </resources>

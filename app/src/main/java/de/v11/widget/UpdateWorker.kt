@@ -18,6 +18,14 @@ class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     override suspend fun doWork(): Result {
         val anzeige = withContext(Dispatchers.IO) { Daten.holen(applicationContext) }
         V11Widget.zeichnen(applicationContext, anzeige)
+        if (VermoegenWidget.vorhanden(applicationContext)) {
+            try {
+                val v = withContext(Dispatchers.IO) { Vermoegen.holen(applicationContext) }
+                VermoegenWidget.zeichnen(applicationContext, v)
+            } catch (e: Exception) {
+                Daten.fehlerMerken(applicationContext, e)
+            }
+        }
         return Result.success()
     }
 }

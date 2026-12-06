@@ -23,11 +23,22 @@ class AktualisierenActivity : Activity() {
         } catch (e: Exception) {
             // nur Anzeige
         }
+        val vermoegen = try { VermoegenWidget.vorhanden(ctx) } catch (e: Exception) { false }
+        if (vermoegen) try {
+            VermoegenWidget.zeichnen(ctx, Vermoegen.ausSpeicher(ctx), laedt = true)
+        } catch (e: Exception) {
+            // nur Anzeige
+        }
         val haupt = Handler(Looper.getMainLooper())
-        haupt.postDelayed({ schliessen() }, 12_000)
+        haupt.postDelayed({ schliessen() }, if (vermoegen) 25_000 else 12_000)
         Thread {
             try {
                 V11Widget.zeichnen(ctx, Daten.holen(ctx))
+            } catch (e: Exception) {
+                Daten.fehlerMerken(ctx, e)
+            }
+            if (vermoegen) try {
+                VermoegenWidget.zeichnen(ctx, Vermoegen.holen(ctx))
             } catch (e: Exception) {
                 Daten.fehlerMerken(ctx, e)
             }

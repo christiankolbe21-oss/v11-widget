@@ -41,5 +41,12 @@ object Format {
         return (if (x > 0) "+" else "") + nf.format(x) + " R"
     }
 
+    fun euro(x: Double, vorzeichen: Boolean = false): String {
+        val nf = NumberFormat.getNumberInstance(de)
+        nf.minimumFractionDigits = 2
+        nf.maximumFractionDigits = 2
+        return (if (vorzeichen && x > 0) "+" else "") + nf.format(x) + " €"
+    }
+
     fun uhrzeit(ms: Long): String = if (ms <= 0) "--:--" else SimpleDateFormat("HH:mm", de).format(Date(ms))
 }
