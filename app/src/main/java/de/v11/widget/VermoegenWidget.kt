@@ -56,6 +56,7 @@ class VermoegenWidget : AppWidgetProvider() {
                     v.setTextViewText(R.id.vzeit, Format.uhrzeit(a.zeit)); v.setTextColor(R.id.vzeit, Color.parseColor(GRAU))
                 }
             }
+            val verborgen = Daten.verborgen(ctx)
             if (a.summe == null) {
                 v.setTextViewText(R.id.vsumme, "–")
                 v.setTextViewText(R.id.vheute, if (a.eingerichtet) (a.fehler ?: "noch kein Bestand") else "tippen zum Einrichten")
@@ -63,17 +64,22 @@ class VermoegenWidget : AppWidgetProvider() {
                 v.setTextViewText(R.id.vfuss, "")
                 v.setOnClickPendingIntent(R.id.vwurzel, if (a.eingerichtet) klickAktualisieren(ctx) else klickEinstellungen(ctx))
             } else {
-                v.setTextViewText(R.id.vsumme, Format.euro(a.summe))
+                v.setTextViewText(R.id.vsumme, if (verborgen) V11Widget.VERBORGEN else Format.euro(a.summe))
                 val h = a.heuteEur ?: 0.0
                 val pfeil = if (h > 0) "↗ " else if (h < 0) "↘ " else ""
-                v.setTextViewText(R.id.vheute, pfeil + Format.prozent(a.heuteProzent ?: 0.0) + "   " + Format.euro(h, vorzeichen = true))
+                v.setTextViewText(
+                    R.id.vheute,
+                    pfeil + Format.prozent(a.heuteProzent ?: 0.0) + (if (verborgen) "" else "   " + Format.euro(h, vorzeichen = true)),
+                )
                 v.setTextColor(R.id.vheute, Color.parseColor(if (h > 0) GRUEN else if (h < 0) ROT else GRAU))
                 val fuss = mutableListOf<String>()
                 if (a.ausfall > 0) fuss.add("⚠ ${a.ausfall} ohne Kurs")
                 a.kurseStand?.let { if (it.length >= 10) fuss.add("Bestand " + it.substring(8, 10) + "." + it.substring(5, 7) + ".") }
                 a.fehler?.let { fuss.add(it) }
+                if (verborgen) fuss.add("ausgeblendet")
                 v.setTextViewText(R.id.vfuss, fuss.joinToString(" · "))
                 v.setOnClickPendingIntent(R.id.vwurzel, klickAktualisieren(ctx))
+                v.setOnClickPendingIntent(R.id.vsumme, V11Widget.klickVerbergen(ctx))
             }
             v.setOnClickPendingIntent(R.id.vtitel, klickEinstellungen(ctx))
             AppWidgetManager.getInstance(ctx).updateAppWidget(ComponentName(ctx, VermoegenWidget::class.java), v)

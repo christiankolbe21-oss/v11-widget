@@ -89,10 +89,17 @@ object Daten {
 
     fun dashboard(basis: String): String? = adresseNormal(basis)?.takeIf { it.isNotEmpty() }?.let { "$it/dashboard" }
 
-    fun holeV11(basis: String, token: String, schnell: Boolean = false): V11Stand {
+    fun holeV11(basis: String, token: String, schnell: Boolean = false): V11Stand = v11AusText(holeV11Text(basis, token, schnell))
+
+    private fun holeV11Text(basis: String, token: String, schnell: Boolean): String {
         val b = adresseNormal(basis)
         if (b.isNullOrEmpty()) throw IOException("Adresse muss mit https:// beginnen")
-        val j = JSONObject(holeText("$b/widget-api/stand", schluesselNormal(token), schnell))
+        return holeText("$b/widget-api/stand", schluesselNormal(token), schnell)
+    }
+
+    /** Antwort des Lesezugangs (Schema v11.widget.v1) lesen. Unbekannte Felder werden uebergangen. */
+    fun v11AusText(text: String): V11Stand {
+        val j = JSONObject(text)
         if (j.optString("schema") != "v11.widget.v1") throw IOException("unbekanntes Format")
         val bot = j.getJSONObject("bot")
         val offen = j.optJSONArray("offen")
@@ -156,7 +163,10 @@ object Daten {
                 p.getBoolean("v11_schluessel_falsch", false) -> fehler = p.getString("v11_fehler_text", null) ?: "Schlüssel falsch"
                 sperreBis > System.currentTimeMillis() -> fehler = "gesperrt bis " + Format.uhrzeit(sperreBis)
                 else -> try {
-                    v11 = holeV11(basis, token, schnell)
+                    val text = holeV11Text(basis, token, schnell)
+                    v11 = v11AusText(text)
+                    // Letzten guten Stand merken: fuer die Anzeige ohne Netz ("laedt", Ausblenden).
+                    p.edit().putString("v11_letzt", text).putLong("v11_ok_zeit", System.currentTimeMillis()).apply()
                 } catch (e: Exception) {
                     fehler = v11Fehler(ctx, e)
                 }
@@ -211,14 +221,36 @@ object Daten {
         )
     }
 
-    /** Letzter Stand ohne Netz, z. B. fuer die Anzeige "laedt" direkt nach dem Tippen. */
+    /** Letzter Stand ohne Netz, z. B. fuer die Anzeige "laedt" direkt nach dem Tippen oder nach dem Ausblenden. */
     fun ausSpeicher(ctx: Context): Anzeige {
         val p = prefs(ctx)
         val basis = p.getString("basis", "") ?: ""
         val token = p.getString("token", "") ?: ""
+        val eingerichtet = basis.isNotBlank() && token.isNotBlank()
+        var v11: V11Stand? = null
+        var fehler: String? = null
+        if (eingerichtet) {
+            val okZeit = p.getLong("v11_ok_zeit", 0L)
+            val fehlerZeit = p.getLong("v11_fehler_zeit", 0L)
+            val letzt = p.getString("v11_letzt", null)
+            when {
+                p.getBoolean("v11_schluessel_falsch", false) -> fehler = p.getString("v11_fehler_text", null) ?: "Schlüssel falsch"
+                letzt != null && okZeit >= fehlerZeit -> v11 = try { v11AusText(letzt) } catch (e: Exception) { null }
+                fehlerZeit > 0 -> fehler = p.getString("v11_fehler_text", null)
+            }
+        }
         return Anzeige(
             p.getString("symbol", SYMBOL_STANDARD) ?: SYMBOL_STANDARD, gespeicherterKurs(ctx), p.getLong("kurs_zeit", 0L),
-            null, null, basis.isNotBlank() && token.isNotBlank(), p.getBoolean("betraege", true),
+            v11, fehler, eingerichtet, p.getBoolean("betraege", true),
         )
+    }
+
+    /** Vermoegen und Betraege ausgeblendet (Tippen auf das Vermoegen schaltet um). */
+    fun verborgen(ctx: Context): Boolean = prefs(ctx).getBoolean("verborgen", false)
+
+    fun verbergenUmschalten(ctx: Context): Boolean {
+        val neu = !verborgen(ctx)
+        prefs(ctx).edit().putBoolean("verborgen", neu).apply()
+        return neu
     }
 }

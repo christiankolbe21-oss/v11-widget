@@ -55,6 +55,16 @@ class V11Widget : AppWidgetProvider() {
             return PendingIntent.getActivity(ctx, 1, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
+        /** Platzhalter fuer ausgeblendete Betraege. */
+        const val VERBORGEN = "••••••• €"
+
+        /** Tippen auf das Vermoegen blendet die Betraege aus bzw. wieder ein (ohne Netz, sofort). */
+        fun klickVerbergen(ctx: Context): PendingIntent {
+            val i = Intent(ctx, VerbergenActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+            return PendingIntent.getActivity(ctx, 3, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
         private fun klickV11(ctx: Context): PendingIntent {
             val dashboard = Daten.dashboard(Daten.prefs(ctx).getString("basis", "") ?: "")
             val i = if (dashboard != null) {
@@ -150,7 +160,7 @@ class V11Widget : AppWidgetProvider() {
             return eins to zwei
         }
 
-        fun v11Zeilen(a: Anzeige): V11Zeilen {
+        fun v11Zeilen(a: Anzeige, verborgen: Boolean = false): V11Zeilen {
             if (!a.v11Eingerichtet) return V11Zeilen("V11", "tippen zum Einrichten", "", GRAU, GRAU)
             val s = a.v11
             if (s == null) {
@@ -174,7 +184,7 @@ class V11Widget : AppWidgetProvider() {
             val eins = "V11 ● $zustand · " + (if (s.offen == 0) "nichts offen" else "${s.offen} offen") +
                 (s.offenR?.let { " · " + Format.r(it) } ?: "")
             val heute = mutableListOf<String>()
-            if (a.betraegeZeigen && s.heuteUsdt != null) heute.add(Format.dollar(s.heuteUsdt))
+            if (a.betraegeZeigen && !verborgen && s.heuteUsdt != null) heute.add(Format.dollar(s.heuteUsdt))
             if (s.heuteR != null) heute.add(Format.r(s.heuteR))
             val zwei = if (heute.isEmpty()) "" else "heute " + heute.joinToString(" · ")
             val wert = s.heuteR ?: s.heuteUsdt ?: 0.0
@@ -226,7 +236,8 @@ class V11Widget : AppWidgetProvider() {
                 v.setTextViewText(R.id.prozent24, "")
             }
 
-            val z = v11Zeilen(a)
+            val verborgen = Daten.verborgen(ctx)
+            val z = v11Zeilen(a, verborgen)
             v.setTextViewText(R.id.v11, z.eins)
             v.setTextColor(R.id.v11, Color.parseColor(z.farbe))
             v.setTextViewText(R.id.v11_heute, z.zwei)
@@ -243,16 +254,20 @@ class V11Widget : AppWidgetProvider() {
             val zeigen = layout == R.layout.widget && vm?.summe != null
             v.setViewVisibility(R.id.vbereich, if (zeigen) View.VISIBLE else View.GONE)
             if (zeigen && vm != null && vm.summe != null) {
-                v.setTextViewText(R.id.kvsumme, Format.euro(vm.summe))
+                v.setTextViewText(R.id.kvsumme, if (verborgen) VERBORGEN else Format.euro(vm.summe))
                 val h = vm.heuteEur ?: 0.0
                 val pfeil = if (h > 0) "↗ " else if (h < 0) "↘ " else ""
-                v.setTextViewText(R.id.kvheute, "Heute " + pfeil + Format.prozent(vm.heuteProzent ?: 0.0) + " · " + Format.euroGanz(h, vorzeichen = true))
+                v.setTextViewText(
+                    R.id.kvheute,
+                    "Heute " + pfeil + Format.prozent(vm.heuteProzent ?: 0.0) + (if (verborgen) "" else " · " + Format.euroGanz(h, vorzeichen = true)),
+                )
                 v.setTextColor(R.id.kvheute, Color.parseColor(if (h > 0) GRUEN else if (h < 0) ROT else GRAU))
                 // Fusszeile nur bei Abweichungen: eigene Uhrzeit, wenn das Vermoegen aelter ist als der Kurs,
                 // und "⚠ n ohne Kurs", wenn Werte, die sonst live sind, diesmal keinen Kurs bekamen.
                 val fuss = mutableListOf<String>()
                 if (vm.zeit > 0 && Format.uhrzeit(vm.zeit) != Format.uhrzeit(a.kursZeit)) fuss.add(Format.uhrzeit(vm.zeit))
                 if (vm.ausfall > 0) fuss.add("⚠ ${vm.ausfall} ohne Kurs")
+                if (verborgen && fuss.isEmpty()) fuss.add("ausgeblendet")
                 v.setTextViewText(R.id.kvfuss, fuss.joinToString(" · "))
                 v.setTextColor(R.id.kvfuss, Color.parseColor(if (vm.ausfall > 0) ORANGE else "#757575"))
             }
@@ -262,6 +277,7 @@ class V11Widget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.kursbereich, klickAktualisieren(ctx))
             v.setOnClickPendingIntent(R.id.v11bereich, klickV11(ctx))
             v.setOnClickPendingIntent(R.id.v11punkt, klickV11(ctx))
+            v.setOnClickPendingIntent(R.id.vbereich, klickVerbergen(ctx))
             return v
         }
     }
