@@ -6,6 +6,7 @@ Android-Widget für den Startbildschirm: BTC-Kurs (Binance-Perp, 24h-Änderung) 
 - Kurs: öffentliche Binance-Schnittstelle, ohne Schlüssel.
 - V11-Stand: eigener Lesezugang `GET <Dashboard>/widget-api/stand` mit einem Widget-Schlüssel (nicht das Dashboard-Passwort). Adresse und Schlüssel gibt Christian in der App ein; sie stehen nicht im Code.
 - Aktualisierung alle 15 Minuten (Android-Grenze für Hintergrundarbeit); Tippen auf den Kurs lädt sofort neu, Tippen auf die V11-Zeile öffnet das Dashboard.
+- Größe (ab Android 12 wählt der Startbildschirm selbst): klein unter 150 dp Höhe, normal ab 150 dp, hoch ab 240 dp Höhe (große Schrift, jede offene Position mit R in einer Zeile), breit ab 250 dp Breite und 110 dp Höhe (zweispaltig).
 
 ## Bauen
 

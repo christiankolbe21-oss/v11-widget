@@ -3,7 +3,7 @@
     <string name="app_name">V11 Widget</string>
     <string name="widget_name">V11 Kurs</string>
     <string name="widget_beschreibung">BTC-Kurs von Binance und Stand des V11-Bots</string>
-    <string name="erklaerung">Das Widget zeigt den Kurs (Binance, alle 15 Minuten, Tippen auf den Kurs lädt sofort neu; Prozent seit Tagesbeginn 00:00 UTC wie bei TradingView, darunter die letzten 24 Stunden) und, wenn eingerichtet, den Stand des V11-Bots. Tippen im Widget: auf den Kurs öffnet den Chart, auf die V11-Zeile das Dashboard, auf Symbol und Uhrzeit lädt neu. Tippen auf das Vermögen blendet die Beträge ein bzw. aus (Summe, Euro und USDT; Prozent und R bleiben immer sichtbar).</string>
+    <string name="erklaerung">Das Widget zeigt den Kurs (Binance, alle 15 Minuten, Tippen auf den Kurs lädt sofort neu; Prozent seit Tagesbeginn 00:00 UTC wie bei TradingView, darunter die letzten 24 Stunden) und, wenn eingerichtet, den Stand des V11-Bots. Tippen im Widget: auf den Kurs öffnet den Chart, auf die V11-Zeile das Dashboard, auf Symbol und Uhrzeit lädt neu. Tippen auf das Vermögen blendet die Beträge ein bzw. aus (Summe, Euro und USDT; Prozent und R bleiben immer sichtbar). Größer ziehen passt das Widget an: ab etwa 3 Reihen Höhe große Schrift und jede offene Position mit ihrem R in einer eigenen Zeile, ab 4 Spalten Breite zweispaltig (links Kurs und Vermögen, rechts V11).</string>
     <string name="auto_verbergen_label">Vermögen nach 5 Minuten wieder ausblenden</string>
     <string name="symbol_label">Kurs (Binance-Perp)</string>
     <string name="basis_label">Adresse des V11-Servers: nur https:// und der Name, ohne /dashboard (leer lassen = nur Kurs)</string>

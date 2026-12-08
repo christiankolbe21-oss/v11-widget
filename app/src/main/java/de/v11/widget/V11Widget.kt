@@ -13,6 +13,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.util.SizeF
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 
@@ -83,13 +84,67 @@ class V11Widget : AppWidgetProvider() {
             return PendingIntent.getActivity(ctx, 2, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
-        /** Ab Android 12 waehlt der Startbildschirm selbst: klein bis knapp 150 dp Hoehe, sonst gross. */
+        /**
+         * Ab Android 12 waehlt der Startbildschirm beim Groesser-/Kleinerziehen selbst die passende Fassung
+         * (die groesste, die in das Widget passt; Groessen in dp):
+         * klein unter 150 dp Hoehe, normal ab 150 dp, hoch ab 240 dp Hoehe (auch fuer gross),
+         * breit ab 250 dp Breite und 110 dp Hoehe (etwa ab 4 Spalten).
+         */
         private fun jeGroesse(ctx: Context, baue: (Int) -> RemoteViews): RemoteViews =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                RemoteViews(mapOf(SizeF(100f, 50f) to baue(R.layout.widget_klein), SizeF(100f, 150f) to baue(R.layout.widget)))
+                RemoteViews(
+                    mapOf(
+                        SizeF(100f, 50f) to baue(R.layout.widget_klein),
+                        SizeF(100f, 150f) to baue(R.layout.widget),
+                        SizeF(250f, 110f) to baue(R.layout.widget_breit),
+                        SizeF(100f, 240f) to baue(R.layout.widget_hoch),
+                        SizeF(250f, 240f) to baue(R.layout.widget_hoch),
+                    ),
+                )
             } else {
                 baue(R.layout.widget)
             }
+
+        /**
+         * Grosse Fassungen: jede offene Position in einer eigenen Zeile ("BTC  Short  +0,8 R"), erst Long, dann Short.
+         * Sind es mehr als [max], steht in der letzten Zeile "+n weitere: …" mit der Summe ihrer R.
+         */
+        private fun positionsZeilen(ctx: Context, v: RemoteViews, liste: List<OffenPos>, max: Int, schrift: Float) {
+            v.removeAllViews(R.id.v11liste)
+            if (liste.isEmpty()) {
+                v.setViewVisibility(R.id.v11liste, View.GONE)
+                return
+            }
+            v.setViewVisibility(R.id.v11liste, View.VISIBLE)
+            val sortiert = liste.sortedBy { if (it.seite == "L") 0 else if (it.seite == "S") 1 else 2 }
+            val zeigen = if (sortiert.size <= max) sortiert else sortiert.take(max - 1)
+            fun zeile(coin: String, coinFarbe: String, seite: String, r: String, rFarbe: String): RemoteViews {
+                val z = RemoteViews(ctx.packageName, R.layout.zeile_pos)
+                z.setTextViewText(R.id.pcoin, coin)
+                z.setTextColor(R.id.pcoin, Color.parseColor(coinFarbe))
+                z.setTextViewText(R.id.pseite, seite)
+                z.setTextViewText(R.id.pr, r)
+                z.setTextColor(R.id.pr, Color.parseColor(rFarbe))
+                z.setTextViewTextSize(R.id.pcoin, TypedValue.COMPLEX_UNIT_SP, schrift)
+                z.setTextViewTextSize(R.id.pseite, TypedValue.COMPLEX_UNIT_SP, schrift - 2f)
+                z.setTextViewTextSize(R.id.pr, TypedValue.COMPLEX_UNIT_SP, schrift)
+                return z
+            }
+            for (p in zeigen) {
+                v.addView(
+                    R.id.v11liste,
+                    zeile(p.coin, "#FFFFFF", seitenName(p.seite, true), p.r?.let { Format.r(it) } ?: "–", rFarbe(p.r) ?: GRAU),
+                )
+            }
+            if (sortiert.size > zeigen.size) {
+                val rest = sortiert.drop(zeigen.size)
+                val summe = if (rest.all { it.r != null }) rest.sumOf { it.r ?: 0.0 } else null
+                v.addView(
+                    R.id.v11liste,
+                    zeile("+${rest.size}", GRAU, "weitere: " + rest.joinToString(" ") { it.coin }, summe?.let { Format.r(it) } ?: "", rFarbe(summe) ?: GRAU),
+                )
+            }
+        }
 
         /** So viele Zeichen passen bei 7 sp sicher in ein 2 Spalten breites Widget (etwa 110 dp Text). */
         private const val MAX_ZEICHEN = 30
@@ -250,15 +305,27 @@ class V11Widget : AppWidgetProvider() {
             v.setTextViewText(R.id.v11_heute, z.zwei)
             v.setTextColor(R.id.v11_heute, Color.parseColor(z.farbeZwei))
             v.setViewVisibility(R.id.v11_heute, if (z.zwei.isBlank()) View.GONE else View.VISIBLE)
-            v.setTextViewText(R.id.v11_offen, z.drei)
-            v.setViewVisibility(R.id.v11_offen, if (z.drei.isBlank()) View.GONE else View.VISIBLE)
-            v.setTextViewText(R.id.v11_offen2, z.vier)
-            v.setViewVisibility(R.id.v11_offen2, if (z.vier.isBlank()) View.GONE else View.VISIBLE)
+            val gross = layout == R.layout.widget_hoch || layout == R.layout.widget_breit
+            if (gross) {
+                // Grosse Fassungen: Zeile 3 nur fuer den Pausengrund, die Positionen stehen einzeln darunter.
+                val s = if (a.v11Eingerichtet) a.v11 else null
+                val grund = if (s != null && s.modus == "PAUSE" && !s.grund.isNullOrBlank()) "Grund: " + s.grund.orEmpty().take(60) else ""
+                v.setTextViewText(R.id.v11_offen, grund)
+                v.setViewVisibility(R.id.v11_offen, if (grund.isEmpty()) View.GONE else View.VISIBLE)
+                v.setViewVisibility(R.id.v11_offen2, View.GONE)
+                val hoch = layout == R.layout.widget_hoch
+                positionsZeilen(ctx, v, s?.offenListe.orEmpty(), max = if (hoch) 6 else 5, schrift = if (hoch) 14f else 12f)
+            } else {
+                v.setTextViewText(R.id.v11_offen, z.drei)
+                v.setViewVisibility(R.id.v11_offen, if (z.drei.isBlank()) View.GONE else View.VISIBLE)
+                v.setTextViewText(R.id.v11_offen2, z.vier)
+                v.setViewVisibility(R.id.v11_offen2, if (z.vier.isBlank()) View.GONE else View.VISIBLE)
+            }
             val farbe = z.farbe
 
-            // Vermoegen (nur grosse Fassung, nur wenn schon einmal gerechnet): letzter Stand aus dem Speicher.
+            // Vermoegen (alle Fassungen ausser klein, nur wenn schon einmal gerechnet): letzter Stand aus dem Speicher.
             val vm = try { Vermoegen.ausSpeicher(ctx) } catch (e: Exception) { null }
-            val zeigen = layout == R.layout.widget && vm?.summe != null
+            val zeigen = layout != R.layout.widget_klein && vm?.summe != null
             v.setViewVisibility(R.id.vbereich, if (zeigen) View.VISIBLE else View.GONE)
             if (zeigen && vm != null && vm.summe != null) {
                 v.setTextViewText(R.id.kvsumme, if (verborgen) VERBORGEN else Format.euro(vm.summe))
