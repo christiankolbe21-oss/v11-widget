@@ -6,8 +6,7 @@
     android:layout_height="wrap_content"
     android:baselineAligned="false"
     android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingTop="1dp">
+    android:orientation="horizontal">
 
     <TextView
         android:id="@+id/pcoin"

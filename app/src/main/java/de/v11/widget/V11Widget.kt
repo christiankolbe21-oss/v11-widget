@@ -314,7 +314,7 @@ class V11Widget : AppWidgetProvider() {
                 v.setViewVisibility(R.id.v11_offen, if (grund.isEmpty()) View.GONE else View.VISIBLE)
                 v.setViewVisibility(R.id.v11_offen2, View.GONE)
                 val hoch = layout == R.layout.widget_hoch
-                positionsZeilen(ctx, v, s?.offenListe.orEmpty(), max = if (hoch) 6 else 5, schrift = if (hoch) 14f else 12f)
+                positionsZeilen(ctx, v, s?.offenListe.orEmpty(), max = if (hoch) 6 else 5, schrift = if (hoch) 13f else 12f)
             } else {
                 v.setTextViewText(R.id.v11_offen, z.drei)
                 v.setViewVisibility(R.id.v11_offen, if (z.drei.isBlank()) View.GONE else View.VISIBLE)
