@@ -23,8 +23,11 @@ data class V11Stand(
     val heuteR: Double?,
 )
 
-/** Eine offene Position kurz: Coin, "L"/"S", R (null, wenn der Bot gerade keinen frischen Mark-Preis hat). */
-data class OffenPos(val coin: String, val seite: String, val r: Double?)
+/**
+ * Eine offene Position kurz: Coin, "L"/"S", R (null, wenn der Bot gerade keinen frischen Mark-Preis hat)
+ * und ab Fassung 21 das Modul als Kurzname (z. B. "H6"), nur wenn der Server es schickt (offen[].modul).
+ */
+data class OffenPos(val coin: String, val seite: String, val r: Double?, val modul: String? = null)
 
 /** Antwort des Servers ausser 200. warteS aus Retry-After, basic = der Server verlangt noch die Basic-Anmeldung (Lesezugang nicht frei). */
 class HttpFehler(val code: Int, val warteS: Long?, val basic: Boolean) : IOException("HTTP $code")
@@ -101,6 +104,13 @@ object Daten {
         return holeText("$b/widget-api/stand", schluesselNormal(token), schnell)
     }
 
+    /** Fassung 21: Kurzname des Moduls aus offen[].modul (optional). Nur Grossbuchstaben, Ziffern, "-" und "+", hoechstens 9 Zeichen; sonst null. */
+    fun modulKurz(o: JSONObject): String? {
+        if (!o.has("modul") || o.isNull("modul")) return null
+        val m = o.optString("modul", "").trim()
+        return if (Regex("^[A-Z0-9+-]{1,9}$").matches(m)) m else null
+    }
+
     /** Antwort des Lesezugangs (Schema v11.widget.v1) lesen. Unbekannte Felder werden uebergangen. */
     fun v11AusText(text: String): V11Stand {
         val j = JSONObject(text)
@@ -121,7 +131,7 @@ object Daten {
                     "short" -> "S"
                     else -> o.optString("seite").take(1).uppercase()
                 }
-                liste.add(OffenPos(o.optString("coin"), seite, if (o.isNull("r")) null else o.getDouble("r")))
+                liste.add(OffenPos(o.optString("coin"), seite, if (o.isNull("r")) null else o.getDouble("r"), modulKurz(o)))
                 if (o.isNull("r")) alleMitR = false else summeR += o.getDouble("r")
             }
         }

@@ -118,10 +118,14 @@ class V11Widget : AppWidgetProvider() {
             v.setViewVisibility(R.id.v11liste, View.VISIBLE)
             val sortiert = liste.sortedBy { if (it.seite == "L") 0 else if (it.seite == "S") 1 else 2 }
             val zeigen = if (sortiert.size <= max) sortiert else sortiert.take(max - 1)
-            fun zeile(coin: String, coinFarbe: String, seite: String, r: String, rFarbe: String): RemoteViews {
+            fun zeile(coin: String, coinFarbe: String, seite: String, r: String, rFarbe: String, modul: String? = null): RemoteViews {
                 val z = RemoteViews(ctx.packageName, R.layout.zeile_pos)
                 z.setTextViewText(R.id.pcoin, coin)
                 z.setTextColor(R.id.pcoin, Color.parseColor(coinFarbe))
+                // Fassung 21: Modul (z. B. "H6") zwischen Coin und Seite, nur wenn der Server es schickt
+                z.setTextViewText(R.id.pmodul, modul ?: "")
+                z.setViewVisibility(R.id.pmodul, if (modul.isNullOrBlank()) View.GONE else View.VISIBLE)
+                z.setTextViewTextSize(R.id.pmodul, TypedValue.COMPLEX_UNIT_SP, schrift - 1f)
                 z.setTextViewText(R.id.pseite, seite)
                 z.setTextViewText(R.id.pr, r)
                 z.setTextColor(R.id.pr, Color.parseColor(rFarbe))
@@ -133,7 +137,7 @@ class V11Widget : AppWidgetProvider() {
             for (p in zeigen) {
                 v.addView(
                     R.id.v11liste,
-                    zeile(p.coin, "#FFFFFF", seitenName(p.seite, true), p.r?.let { Format.r(it) } ?: "–", rFarbe(p.r) ?: GRAU),
+                    zeile(p.coin, "#FFFFFF", seitenName(p.seite, true), p.r?.let { Format.r(it) } ?: "–", rFarbe(p.r) ?: GRAU, p.modul),
                 )
             }
             if (sortiert.size > zeigen.size) {
