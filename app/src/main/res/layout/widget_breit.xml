@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fassung 18/19: breite Fassung (ab etwa 250 dp Breite und 110 dp Hoehe, also ab 4 Spalten).
+<!-- Fassung 18-20: breite Fassung (ab etwa 250 dp Breite und 110 dp Hoehe, also ab 4 Spalten).
      Links Kurs und Vermoegen (Schrift waechst mit dem Platz), rechts V11 mit einer Zeile je offener Position. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/wurzel"
@@ -97,7 +97,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1"
+                android:layout_weight="1.3"
                 android:baselineAligned="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
@@ -107,7 +107,7 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:autoSizeMaxTextSize="15sp"
+                    android:autoSizeMaxTextSize="19sp"
                     android:autoSizeMinTextSize="6sp"
                     android:autoSizeStepGranularity="0.5sp"
                     android:autoSizeTextType="uniform"
@@ -123,7 +123,7 @@
                     android:layout_height="match_parent"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1.15"
-                    android:autoSizeMaxTextSize="12sp"
+                    android:autoSizeMaxTextSize="14sp"
                     android:autoSizeMinTextSize="6sp"
                     android:autoSizeStepGranularity="0.5sp"
                     android:autoSizeTextType="uniform"
@@ -189,7 +189,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="2.2"
-                android:autoSizeMaxTextSize="36sp"
+                android:autoSizeMaxTextSize="42sp"
                 android:autoSizeMinTextSize="11sp"
                 android:autoSizeStepGranularity="0.5sp"
                 android:autoSizeTextType="uniform"
@@ -203,8 +203,8 @@
                 android:id="@+id/kvheute"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1"
-                android:autoSizeMaxTextSize="14sp"
+                android:layout_weight="1.4"
+                android:autoSizeMaxTextSize="19sp"
                 android:autoSizeMinTextSize="6sp"
                 android:autoSizeStepGranularity="0.5sp"
                 android:autoSizeTextType="uniform"
@@ -238,31 +238,17 @@
             android:id="@+id/v11"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeMaxTextSize="12sp"
             android:autoSizeMinTextSize="7sp"
             android:autoSizeStepGranularity="0.5sp"
             android:autoSizeTextType="uniform"
             android:maxLines="1"
             android:text="V11"
             android:textColor="#9E9E9E"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/v11_heute"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:autoSizeMaxTextSize="13sp"
-            android:autoSizeMinTextSize="7sp"
-            android:autoSizeStepGranularity="0.5sp"
-            android:autoSizeTextType="uniform"
-            android:maxLines="1"
-            android:text=""
-            android:textColor="#9E9E9E"
-            android:textSize="13sp"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/v11_offen"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:autoSizeMaxTextSize="12sp"
@@ -271,8 +257,22 @@
             android:autoSizeTextType="uniform"
             android:maxLines="1"
             android:text=""
-            android:textColor="#BDBDBD"
+            android:textColor="#9E9E9E"
             android:textSize="12sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/v11_offen"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:autoSizeMaxTextSize="11sp"
+            android:autoSizeMinTextSize="7sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:maxLines="1"
+            android:text=""
+            android:textColor="#BDBDBD"
+            android:textSize="11sp"
             android:visibility="gone" />
 
         <TextView

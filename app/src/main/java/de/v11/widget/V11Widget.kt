@@ -126,7 +126,7 @@ class V11Widget : AppWidgetProvider() {
                 z.setTextViewText(R.id.pr, r)
                 z.setTextColor(R.id.pr, Color.parseColor(rFarbe))
                 z.setTextViewTextSize(R.id.pcoin, TypedValue.COMPLEX_UNIT_SP, schrift)
-                z.setTextViewTextSize(R.id.pseite, TypedValue.COMPLEX_UNIT_SP, schrift - 2f)
+                z.setTextViewTextSize(R.id.pseite, TypedValue.COMPLEX_UNIT_SP, schrift - 1.5f)
                 z.setTextViewTextSize(R.id.pr, TypedValue.COMPLEX_UNIT_SP, schrift)
                 return z
             }
@@ -314,7 +314,7 @@ class V11Widget : AppWidgetProvider() {
                 v.setViewVisibility(R.id.v11_offen, if (grund.isEmpty()) View.GONE else View.VISIBLE)
                 v.setViewVisibility(R.id.v11_offen2, View.GONE)
                 val hoch = layout == R.layout.widget_hoch
-                positionsZeilen(ctx, v, s?.offenListe.orEmpty(), max = if (hoch) 6 else 5, schrift = if (hoch) 13f else 12f)
+                positionsZeilen(ctx, v, s?.offenListe.orEmpty(), max = if (hoch) 6 else 5, schrift = if (hoch) 11f else 10.5f)
             } else {
                 v.setTextViewText(R.id.v11_offen, z.drei)
                 v.setViewVisibility(R.id.v11_offen, if (z.drei.isBlank()) View.GONE else View.VISIBLE)

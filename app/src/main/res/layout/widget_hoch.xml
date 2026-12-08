@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Fassung 18/19: hohe Fassung (ab etwa 240 dp Hoehe, auch fuer grosse Widgets).
+<!-- Fassung 18-20: hohe Fassung (ab etwa 240 dp Hoehe, auch fuer grosse Widgets).
      Kurs und Vermoegen teilen sich den freien Platz nach Gewicht und vergroessern ihre Schrift selbst (Autosize,
      Hoehe 0dp + Gewicht = feste Box). V11 steht darunter, jede offene Position in einer eigenen Zeile mit R. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
@@ -92,7 +92,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_weight="1.3"
             android:baselineAligned="false"
             android:gravity="center_vertical"
             android:orientation="horizontal">
@@ -102,7 +102,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:autoSizeMaxTextSize="18sp"
+                android:autoSizeMaxTextSize="24sp"
                 android:autoSizeMinTextSize="7sp"
                 android:autoSizeStepGranularity="0.5sp"
                 android:autoSizeTextType="uniform"
@@ -118,7 +118,7 @@
                 android:layout_height="match_parent"
                 android:layout_marginStart="6dp"
                 android:layout_weight="1.15"
-                android:autoSizeMaxTextSize="14sp"
+                android:autoSizeMaxTextSize="16sp"
                 android:autoSizeMinTextSize="6sp"
                 android:autoSizeStepGranularity="0.5sp"
                 android:autoSizeTextType="uniform"
@@ -184,7 +184,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="2.2"
-            android:autoSizeMaxTextSize="52sp"
+            android:autoSizeMaxTextSize="56sp"
             android:autoSizeMinTextSize="12sp"
             android:autoSizeStepGranularity="0.5sp"
             android:autoSizeTextType="uniform"
@@ -198,8 +198,8 @@
             android:id="@+id/kvheute"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:autoSizeMaxTextSize="18sp"
+            android:layout_weight="1.4"
+            android:autoSizeMaxTextSize="24sp"
             android:autoSizeMinTextSize="7sp"
             android:autoSizeStepGranularity="0.5sp"
             android:autoSizeTextType="uniform"
@@ -222,28 +222,28 @@
             android:id="@+id/v11"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeMaxTextSize="12sp"
             android:autoSizeMinTextSize="7sp"
             android:autoSizeStepGranularity="0.5sp"
             android:autoSizeTextType="uniform"
             android:maxLines="1"
             android:text="V11"
             android:textColor="#9E9E9E"
-            android:textSize="13sp" />
+            android:textSize="12sp" />
 
         <!-- Zeile 2: heute in $ und R (bei Fehlern: was zu tun ist) -->
         <TextView
             android:id="@+id/v11_heute"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeMaxTextSize="12sp"
             android:autoSizeMinTextSize="7sp"
             android:autoSizeStepGranularity="0.5sp"
             android:autoSizeTextType="uniform"
             android:maxLines="1"
             android:text=""
             android:textColor="#9E9E9E"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:visibility="gone" />
 
         <!-- Zeile 3: nur der Pausengrund (die Positionen stehen einzeln darunter) -->
@@ -251,14 +251,14 @@
             android:id="@+id/v11_offen"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeMaxTextSize="12sp"
             android:autoSizeMinTextSize="7sp"
             android:autoSizeStepGranularity="0.5sp"
             android:autoSizeTextType="uniform"
             android:maxLines="1"
             android:text=""
             android:textColor="#BDBDBD"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:visibility="gone" />
 
         <!-- wird in dieser Fassung nicht benutzt, bleibt fuer gleiche IDs in allen Fassungen -->
