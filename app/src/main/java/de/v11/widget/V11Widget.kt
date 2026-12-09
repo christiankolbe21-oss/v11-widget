@@ -122,7 +122,7 @@ class V11Widget : AppWidgetProvider() {
                 val z = RemoteViews(ctx.packageName, R.layout.zeile_pos)
                 z.setTextViewText(R.id.pcoin, coin)
                 z.setTextColor(R.id.pcoin, Color.parseColor(coinFarbe))
-                // Fassung 21: Modul (z. B. "H6") zwischen Coin und Seite, nur wenn der Server es schickt
+                // Fassung 21: Modul (z. B. "H6"), nur wenn der Server es schickt; Fassung 22: steht hinter der Seite
                 z.setTextViewText(R.id.pmodul, modul ?: "")
                 z.setViewVisibility(R.id.pmodul, if (modul.isNullOrBlank()) View.GONE else View.VISIBLE)
                 z.setTextViewTextSize(R.id.pmodul, TypedValue.COMPLEX_UNIT_SP, schrift - 1f)
