@@ -248,16 +248,25 @@ object Vermoegen {
         val schluessel = "yh_$isin"
         val gemerkt = pr.getString(schluessel, null)
         val jetzt = System.currentTimeMillis()
-        // Ab Fassung 27 zuerst Tradegate (handelt 08:00-22:00): Heute = letzter Kurs gegen den Schluss des Vortags um 22:00,
-        // wie bei getquin. Werte, die Tradegate nicht hat, merkt sich die App 24 h und nimmt Yahoo.
-        val tgSchluessel = "tg_" + isin.uppercase()
-        if (ISIN_MUSTER.matches(isin.uppercase()) && jetzt - pr.getLong(tgSchluessel, 0L) > 24 * 3600_000L) {
+        // Ab Fassung 28: Kurs = Mittelkurs von Tradegate (Geld/Brief, kleine Abfrage bei jedem Lauf), Vortag = Schluss bei
+        // Lang & Schwarz (einmal am Tag geholt), wie getquin. Ohne L&S der Tradegate-Schluss. Werte, die Tradegate nicht hat,
+        // merkt sich die App 24 h und nimmt Yahoo.
+        val isinG = isin.uppercase()
+        val tgSchluessel = "tg_$isinG"
+        if (ISIN_MUSTER.matches(isinG) && jetzt - pr.getLong(tgSchluessel, 0L) > 24 * 3600_000L) {
             try {
-                val t = tradegate(isin.uppercase())
-                val verh = if (t != null && p.kursStand > 0) t.last / p.kursStand else 1.0
-                if (t != null && verh >= 0.6 && verh <= 1.6) {
-                    val heute = if (tradegateHeute(jetzt, t.abschluesse)) p.stueck * (t.last - t.close) else 0.0
-                    return PosErgebnis(p, "Tradegate", t.last, true, heute, "")
+                val t = tradegate(isinG)
+                val kurs = t?.let { it.mitte ?: it.last }
+                val verh = if (kurs != null && p.kursStand > 0) kurs / p.kursStand else 1.0
+                if (t != null && kurs != null && verh >= 0.6 && verh <= 1.6) {
+                    var quelle = "Tradegate"
+                    val heute = if (tradegateHeute(jetzt, t)) {
+                        val ls = lsVortag(ctx, isinG, jetzt)
+                        val vortag = if (ls != null && ls / kurs > 0.8 && ls / kurs < 1.25) ls else t.close
+                        if (vortag == ls) quelle = "Tradegate, Vortag L&S"
+                        p.stueck * (kurs - vortag)
+                    } else 0.0
+                    return PosErgebnis(p, quelle, kurs, true, heute, "")
                 }
                 pr.edit().putLong(tgSchluessel, jetzt).apply()   // nicht bei Tradegate oder Kurs passt nicht
             } catch (e: Exception) {
@@ -314,16 +323,17 @@ object Vermoegen {
     }
 
     /**
-     * Handelstag, zu dem die Werte gehoeren (Mittag des Tages in ms), und ob Tradegate gerade handelt (Mo–Fr 08:00–22:00).
-     * Mo–Fr ab 08:00 ist es der heutige Tag, sonst der letzte Werktag davor (Feiertage nicht beruecksichtigt).
+     * Handelstag, zu dem die Werte gehoeren (Mittag des Tages in ms), und ob gerade gehandelt wird.
+     * Fenster Mo–Fr startMin bis endeMin (Minuten, Berliner Zeit; Standard L&S 07:30–23:05). Mo–Fr ab startMin ist es
+     * der heutige Tag, sonst der letzte Werktag davor (Feiertage nicht beruecksichtigt).
      */
-    private fun handelstag(jetzt: Long): Pair<Long, Boolean> {
+    private fun handelstag(jetzt: Long, startMin: Int = 7 * 60 + 30, endeMin: Int = 23 * 60 + 5): Pair<Long, Boolean> {
         val c = Calendar.getInstance(BERLIN).apply { timeInMillis = jetzt }
         val wt = c.get(Calendar.DAY_OF_WEEK)
         val werktag = wt != Calendar.SATURDAY && wt != Calendar.SUNDAY
         val min = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
-        val imHandel = werktag && min >= 8 * 60 && min < 22 * 60 + 15
-        if (!(werktag && min >= 8 * 60)) {
+        val imHandel = werktag && min >= startMin && min < endeMin
+        if (!(werktag && min >= startMin)) {
             do {
                 c.add(Calendar.DAY_OF_MONTH, -1)
             } while (c.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY || c.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY)
@@ -334,7 +344,8 @@ object Vermoegen {
 
     private val ISIN_MUSTER = Regex("^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
-    private data class TG(val last: Double, val close: Double, val abschluesse: Double?)
+    /** Tradegate: letzter Abschluss, Schluss des Vortags, Zahl der Abschluesse, Mittelkurs aus Geld/Brief (null ohne Quotes). */
+    private data class TG(val last: Double, val close: Double, val abschluesse: Double?, val mitte: Double?)
 
     /** Kurs von Tradegate (oeffentlich, ohne Schluessel). null = dort kein Kurs (nicht gelistet). Netz- und HTTP-Fehler werfen. */
     private fun tradegate(isin: String): TG? {
@@ -346,7 +357,12 @@ object Vermoegen {
                 val last = zahl(o, "last")
                 val close = zahl(o, "close")
                 if (last == null || last <= 0 || close == null || close <= 0) return null
-                return TG(last, close, zahl(o, "executions"))
+                val geld = zahl(o, "bid")
+                val brief = zahl(o, "ask")
+                // Abends ist die Spanne breit (z. B. 140,09/140,59), der letzte Abschluss springt dann zwischen Geld und Brief.
+                val mitte = if (geld != null && brief != null && geld > 0 && brief >= geld && (brief - geld) / ((brief + geld) / 2) < 0.03)
+                    (geld + brief) / 2 else null
+                return TG(last, close, zahl(o, "executions"), mitte)
             } catch (e: Exception) {
                 if (e is HttpFehler && e.code == 404) return null
                 fehler = e
@@ -355,49 +371,148 @@ object Vermoegen {
         throw fehler ?: IOException("Tradegate nicht erreichbar")
     }
 
-    /** Gehoeren die Tradegate-Werte zu heute? Mo–Fr ab 08:00 Berlin und heute schon gehandelt (Abschluesse > 0). */
-    private fun tradegateHeute(jetzt: Long, abschluesse: Double?): Boolean {
+    /** Zaehlt der Tradegate-Kurs fuer heute? Mo–Fr ab 08:00 Berlin, mit Abschluessen oder Geld/Brief. */
+    private fun tradegateHeute(jetzt: Long, t: TG): Boolean {
         val c = Calendar.getInstance(BERLIN).apply { timeInMillis = jetzt }
         val wt = c.get(Calendar.DAY_OF_WEEK)
         if (wt == Calendar.SATURDAY || wt == Calendar.SUNDAY) return false
         if (c.get(Calendar.HOUR_OF_DAY) < 8) return false
-        return abschluesse == null || abschluesse > 0.0
+        return (t.abschluesse ?: 1.0) > 0.0 || t.mitte != null
+    }
+
+    // ---------- Lang & Schwarz (getquin rechnet mit diesen Kursen: Mittelkurs, Vortag = Schluss um 23:00) ----------
+
+    private const val LS = "https://www.ls-tc.de/_rpc/json"
+
+    private data class LsKurs(val mitte: Double?, val vortag: Double?)
+
+    /** Instrument-ID bei L&S zur ISIN (gemerkt; nicht gefunden: 24 h gemerkt). null = nicht bei L&S. Netzfehler werfen. */
+    private fun lsId(ctx: Context, isin: String): Long? {
+        val p = prefs(ctx)
+        val k = "ls_$isin"
+        val jetzt = System.currentTimeMillis()
+        val g = p.getString(k, null)
+        if (g != null) {
+            if (!g.startsWith("-|")) {
+                g.toLongOrNull()?.let { return it }
+            } else if (jetzt - (g.removePrefix("-|").toLongOrNull() ?: 0L) < 24 * 3600_000L) {
+                return null
+            }
+        }
+        val text = holeText("$LS/.lstc/instrument/search/main?q=$isin&localeId=2")
+        val arr = try { JSONArray(text) } catch (e: Exception) { JSONArray() }
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            if (!o.optString("isin").equals(isin, ignoreCase = true)) continue
+            val id = o.optLong("instrumentId", 0L).takeIf { it > 0 } ?: o.optLong("id", 0L)
+            if (id > 0) {
+                p.edit().putString(k, id.toString()).apply()
+                return id
+            }
+        }
+        p.edit().putString(k, "-|$jetzt").apply()
+        return null
+    }
+
+    /** Tageschart der Mittelkurse bei L&S: letzter Mittelkurs und Schluss des Vortags (Linie "Vortag"). */
+    private fun lsKurs(id: Long): LsKurs {
+        val j = JSONObject(holeText("$LS/instrument/chart/dataForInstrument?instrumentId=$id&marketId=1&quotetype=mid&series=intraday&localeId=2"))
+        var vortag: Double? = null
+        val linien = j.optJSONObject("info")?.optJSONArray("plotlines")
+        if (linien != null) {
+            for (i in 0 until linien.length()) {
+                val o = linien.optJSONObject(i) ?: continue
+                if (o.optString("id") == "previousDay" || o.optString("label").startsWith("Vortag")) {
+                    vortag = zahl(o, "value")
+                    break
+                }
+            }
+        }
+        var mitte: Double? = null
+        val daten = j.optJSONObject("series")?.optJSONObject("intraday")?.optJSONArray("data")
+        if (daten != null && daten.length() > 0) {
+            val letzter = daten.optJSONArray(daten.length() - 1)
+            if (letzter != null && letzter.length() >= 2 && !letzter.isNull(1)) {
+                mitte = letzter.optDouble(1).takeIf { !it.isNaN() && it > 0 }
+            }
+        }
+        return LsKurs(mitte, vortag?.takeIf { it > 0 })
+    }
+
+    /** Schluss des Vortags bei L&S fuer den laufenden Handelstag, einmal je Tag geholt und gemerkt. null = nicht zu bekommen. */
+    private fun lsVortag(ctx: Context, isin: String, jetzt: Long): Double? {
+        val p = prefs(ctx)
+        val tag = handelstag(jetzt).first
+        val k = "lsv_$isin"
+        val g = p.getString(k, null)?.split("|")
+        if (g != null && g.size == 2 && g[0] == tag.toString()) return g[1].toDoubleOrNull()
+        return try {
+            val id = lsId(ctx, isin) ?: return null
+            val v = lsKurs(id).vortag ?: return null
+            p.edit().putString(k, "$tag|$v").apply()
+            v
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun msciMerken(ctx: Context, preis: Double, vortag: Double, tag: Long, quelle: String, jetzt: Long) {
+        prefs(ctx).edit().putString("m_preis", preis.toString()).putString("m_vortag", vortag.toString()).putLong("m_tag", tag)
+            .putString("m_quelle", quelle).putLong("m_hol", jetzt).apply()
     }
 
     /**
-     * MSCI World von Tradegate (handelt 08:00–22:00, wie getquin): letzter Kurs gegen den Schluss des Vortags um 22:00.
+     * MSCI World wie getquin: Mittelkurs von Lang & Schwarz gegen deren Schluss des Vortags (L&S handelt 07:30–23:00).
+     * Ersatz: Mittelkurs von Tradegate gegen den L&S-Vortag bzw. den Tradegate-Schluss.
      * Waehrend der Handelszeit bei jedem Lauf; ausserhalb nur, wenn fuer den letzten Handelstag noch nichts gemerkt ist,
      * damit abends und am Wochenende die Werte des letzten Handelstags stehen bleiben.
-     * Schlaegt es fehl, bleibt der letzte gemerkte Kurs stehen (Grund in der Pruefliste).
+     * Schlaegt alles fehl, bleibt der letzte gemerkte Kurs stehen (Grund in der Pruefliste).
      */
     fun msciHolen(ctx: Context) {
         val p = prefs(ctx)
         val jetzt = System.currentTimeMillis()
         val (tag, imHandel) = handelstag(jetzt)
-        if (!imHandel && p.getString("m_quelle", "") == "TG" && p.getLong("m_tag", 0L) == tag) return
-        val fehler = try {
-            val t = tradegate(MSCI_ISIN)
-            when {
-                t == null -> "Tradegate ohne Kurs"
-                t.last / t.close < 0.8 || t.last / t.close > 1.25 -> "Tradegate: Kurs unplausibel"
-                // Kurz nach 08:00 ohne Abschluss: die Werte sind noch vom Vortag, die alten stehen lassen.
-                imHandel && t.abschluesse != null && t.abschluesse <= 0.0 -> null
-                else -> {
-                    p.edit().putString("m_preis", t.last.toString()).putString("m_vortag", t.close.toString()).putLong("m_tag", tag)
-                        .putString("m_quelle", "TG").putLong("m_hol", jetzt).apply()
-                    null
+        if (!imHandel && p.getString("m_quelle", "") == "LS" && p.getLong("m_tag", 0L) == tag) return
+        var fehler = "L&S nicht erreichbar"
+        try {
+            val id = lsId(ctx, MSCI_ISIN)
+            if (id == null) {
+                fehler = "L&S kennt die ISIN nicht"
+            } else {
+                val k = lsKurs(id)
+                if (k.mitte != null && k.vortag != null && k.mitte / k.vortag > 0.8 && k.mitte / k.vortag < 1.25) {
+                    msciMerken(ctx, k.mitte, k.vortag, tag, "LS", jetzt)
+                    p.edit().remove("m_fehler").apply()
+                    return
                 }
+                fehler = "L&S ohne Kurs"
             }
         } catch (e: Exception) {
-            if (e is HttpFehler) "Tradegate: HTTP " + e.code else "Tradegate nicht erreichbar"
+            fehler = if (e is HttpFehler) "L&S: HTTP " + e.code else "L&S nicht erreichbar"
         }
-        if (fehler == null) p.edit().remove("m_fehler").apply() else p.edit().putString("m_fehler", fehler).apply()
+        try {
+            val t = tradegate(MSCI_ISIN)
+            if (t != null) {
+                val kurs = t.mitte ?: t.last
+                val ls = lsVortag(ctx, MSCI_ISIN, jetzt)
+                val vortag = if (ls != null && ls / kurs > 0.8 && ls / kurs < 1.25) ls else t.close
+                if (kurs / vortag > 0.8 && kurs / vortag < 1.25) {
+                    msciMerken(ctx, kurs, vortag, tag, "TG", jetzt)
+                    p.edit().putString("m_fehler", "$fehler, Ersatz Tradegate").apply()
+                    return
+                }
+            }
+            fehler += ", Tradegate ohne Kurs"
+        } catch (e: Exception) {
+            fehler += ", Tradegate nicht erreichbar"
+        }
+        p.edit().putString("m_fehler", fehler).apply()
     }
 
-    /** Letzter gemerkter Kurs (nur Tradegate); null, wenn noch keiner da ist oder der Handelstag mehr als 5 Tage zurueckliegt. */
+    /** Letzter gemerkter Kurs (L&S oder Tradegate); null, wenn noch keiner da ist oder der Handelstag mehr als 5 Tage zurueckliegt. */
     fun msci(ctx: Context): Msci? {
         val p = prefs(ctx)
-        if (p.getString("m_quelle", "") != "TG") return null   // Xetra-Werte aus Fassung 25 nicht mehr zeigen
+        if (p.getString("m_quelle", "") !in listOf("LS", "TG")) return null   // Xetra-Werte aus Fassung 25 nicht mehr zeigen
         val preis = p.getString("m_preis", null)?.toDoubleOrNull() ?: return null
         val tag = p.getLong("m_tag", 0L)
         if (System.currentTimeMillis() - tag > 5 * 24 * 3600_000L) return null
@@ -409,7 +524,8 @@ object Vermoegen {
         val p = prefs(ctx)
         val f = p.getString("m_fehler", null)
         val m = msci(ctx) ?: return "– MSCI World: noch kein Kurs" + (f?.let { " ($it)" } ?: "")
-        return "✓ MSCI World (Tradegate): " + Format.preis(m.preis) + " €, Vortag 22:00 " + (m.vortag?.let { Format.preis(it) } ?: "?") +
+        val q = if (p.getString("m_quelle", "") == "LS") "L&S, Mittelkurs" else "Tradegate"
+        return "✓ MSCI World ($q): " + Format.preis(m.preis) + " €, Vortag " + (m.vortag?.let { Format.preis(it) } ?: "?") +
             " €" + (m.prozent?.let { ", " + Format.prozent(it) } ?: "") + ", geholt " + Format.uhrzeit(p.getLong("m_hol", 0L)) +
             (f?.let { " – letzter Versuch: $it" } ?: "")
     }
@@ -542,7 +658,7 @@ object Vermoegen {
         }
         return "Live ${a.live} von ${a.gesamt} Wertpapieren, Stand der Depots: ${a.kurseStand ?: "?"}\n" +
             "Bargeld, Tagesgeld und Verrechnungskonto sind in der Summe enthalten (ohne Kurs, daher nicht mitgezählt).\n" +
-            "Heute: Tradegate-Werte seit dem Vortagesschluss um 22:00 (wie getquin), Yahoo-Werte seit dem Schluss ihrer Börse, Bitcoin seit 01:00, Bitunix seit 00:00.\n" +
+            "Heute: Tradegate-Werte mit Mittelkurs gegen den Vortagesschluss bei L&S (wie getquin, sonst Tradegate-Schluss), Yahoo-Werte seit dem Schluss ihrer Börse, Bitcoin seit 01:00, Bitunix seit 00:00.\n" +
             (a.kontoText?.let { it + "\n" } ?: "") +
             (a.msciText?.let { it + "\n" } ?: "") +
             zeilen.joinToString("\n")
