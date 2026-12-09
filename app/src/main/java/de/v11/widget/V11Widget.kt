@@ -106,7 +106,7 @@ class V11Widget : AppWidgetProvider() {
             }
 
         /**
-         * Grosse Fassungen: jede offene Position in einer eigenen Zeile ("BTC  Short  +0,8 R"), erst Long, dann Short.
+         * Grosse Fassungen: jede offene Position in einer eigenen Zeile ("BTC  Short  H6  +0,8 R"), nach R absteigend (ab Fassung 23).
          * Sind es mehr als [max], steht in der letzten Zeile "+n weitere: …" mit der Summe ihrer R.
          */
         private fun positionsZeilen(ctx: Context, v: RemoteViews, liste: List<OffenPos>, max: Int, schrift: Float) {
@@ -116,7 +116,9 @@ class V11Widget : AppWidgetProvider() {
                 return
             }
             v.setViewVisibility(R.id.v11liste, View.VISIBLE)
-            val sortiert = liste.sortedBy { if (it.seite == "L") 0 else if (it.seite == "S") 1 else 2 }
+            // Fassung 23 (Christian 09.12.: "Nach r"): beste Position oben, nach R absteigend;
+            // ohne R ganz unten; bei gleichem R bleibt die Server-Reihenfolge (Coin A-Z)
+            val sortiert = liste.sortedByDescending { it.r ?: Double.NEGATIVE_INFINITY }
             val zeigen = if (sortiert.size <= max) sortiert else sortiert.take(max - 1)
             fun zeile(coin: String, coinFarbe: String, seite: String, r: String, rFarbe: String, modul: String? = null): RemoteViews {
                 val z = RemoteViews(ctx.packageName, R.layout.zeile_pos)
