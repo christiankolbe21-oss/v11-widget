@@ -10,6 +10,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.time.Instant
 import java.util.Calendar
+import java.util.TimeZone
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -36,9 +37,10 @@ data class VermoegenAnzeige(
     val liste: List<PosErgebnis> = emptyList(),
     val ausfall: Int = 0,   // Werte, die sonst einen Live-Kurs haben, ihn diesmal aber nicht bekamen (Netz, Zeit, Zuordnung)
     val kontoText: String? = null,   // Zeile fuer die Pruefliste: Bitunix-Konto des Bots (Paket 48)
+    val msciText: String? = null,    // Zeile fuer die Pruefliste: MSCI World (ab Fassung 26)
 )
 
-/** MSCI World als Vergleich (Fassung 25): Kurs in EUR, Vortagesschluss, Zeit des letzten Handels (Sekunden). */
+/** MSCI World als Vergleich: Kurs in EUR, Vortagesschluss (22:00), Handelstag (Sekunden, Mittag des Tages). */
 data class Msci(val preis: Double, val vortag: Double?, val zeitS: Long) {
     val prozent: Double? get() = if (vortag != null && vortag > 0) (preis / vortag - 1.0) * 100.0 else null
 }
@@ -278,34 +280,95 @@ object Vermoegen {
         return fest.copy(hinweis = KEIN_LIVE)
     }
 
-    // ---------- MSCI World als Vergleich (Fassung 25) ----------
+    // ---------- MSCI World als Vergleich (ab Fassung 26 von Tradegate) ----------
 
-    /** Wie die Vermoegensseite: Xtrackers MSCI World 1C (IE00BJ0KDQ92), bevorzugt Xetra. */
+    /** Wie die Vermoegensseite: Xtrackers MSCI World 1C (IE00BJ0KDQ92). */
     private const val MSCI_ISIN = "IE00BJ0KDQ92"
+    private val BERLIN: TimeZone = TimeZone.getTimeZone("Europe/Berlin")
 
-    /** Holt den Kurs und merkt ihn; schlaegt alles fehl, bleibt der letzte gemerkte Kurs stehen. */
-    fun msciHolen(ctx: Context) {
-        val p = prefs(ctx)
-        val gemerkt = p.getString("yh_$MSCI_ISIN", null)?.takeIf { !it.startsWith("-|") }
-        for (s in listOfNotNull("XDWD.DE", gemerkt, "XDWD.F").distinct()) {
-            try {
-                val k = yahooKurs(s)
-                if (k.waehrung != "EUR" || k.preis <= 0) continue
-                p.edit().putString("m_preis", k.preis.toString()).putString("m_vortag", k.vortag?.toString())
-                    .putLong("m_zeit", k.zeitS).putLong("m_hol", System.currentTimeMillis()).apply()
-                return
-            } catch (e: Exception) {
-                // naechstes Symbol
-            }
+    /** Zahl aus der Tradegate-Antwort (Zahl oder Text, auch mit Komma). */
+    private fun zahl(o: JSONObject, k: String): Double? {
+        if (!o.has(k) || o.isNull(k)) return null
+        return when (val v = o.get(k)) {
+            is Number -> v.toDouble()
+            is String -> v.trim().replace("\u00a0", "").replace(" ", "")
+                .let { t -> if (t.contains(',')) t.replace(".", "").replace(',', '.') else t }.toDoubleOrNull()
+            else -> null
         }
     }
 
-    /** Letzter gemerkter Kurs; null, wenn noch keiner da ist oder er aelter als 5 Tage ist. */
+    /**
+     * Handelstag, zu dem die Werte gehoeren (Mittag des Tages in ms), und ob Tradegate gerade handelt (Mo–Fr 08:00–22:00).
+     * Mo–Fr ab 08:00 ist es der heutige Tag, sonst der letzte Werktag davor (Feiertage nicht beruecksichtigt).
+     */
+    private fun handelstag(jetzt: Long): Pair<Long, Boolean> {
+        val c = Calendar.getInstance(BERLIN).apply { timeInMillis = jetzt }
+        val wt = c.get(Calendar.DAY_OF_WEEK)
+        val werktag = wt != Calendar.SATURDAY && wt != Calendar.SUNDAY
+        val min = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
+        val imHandel = werktag && min >= 8 * 60 && min < 22 * 60 + 15
+        if (!(werktag && min >= 8 * 60)) {
+            do {
+                c.add(Calendar.DAY_OF_MONTH, -1)
+            } while (c.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY || c.get(Calendar.DAY_OF_WEEK) == Calendar.SUNDAY)
+        }
+        c.set(Calendar.HOUR_OF_DAY, 12); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+        return c.timeInMillis to imHandel
+    }
+
+    /**
+     * Kurs von Tradegate (handelt 08:00–22:00, wie getquin): letzter Kurs gegen den Schluss des Vortags um 22:00.
+     * Waehrend der Handelszeit bei jedem Lauf; ausserhalb nur, wenn fuer den letzten Handelstag noch nichts gemerkt ist,
+     * damit abends und am Wochenende die Werte des letzten Handelstags stehen bleiben.
+     * Schlaegt es fehl, bleibt der letzte gemerkte Kurs stehen (Grund in der Pruefliste).
+     */
+    fun msciHolen(ctx: Context) {
+        val p = prefs(ctx)
+        val jetzt = System.currentTimeMillis()
+        val (tag, imHandel) = handelstag(jetzt)
+        if (!imHandel && p.getString("m_quelle", "") == "TG" && p.getLong("m_tag", 0L) == tag) return
+        var fehler = "Tradegate nicht erreichbar"
+        for (u in listOf("https://www.tradegatebsx.com/refresh.php?isin=$MSCI_ISIN", "https://www.tradegate.de/refresh.php?isin=$MSCI_ISIN")) {
+            try {
+                val o = JSONObject(holeText(u))
+                val last = zahl(o, "last")
+                val close = zahl(o, "close")
+                if (last == null || last <= 0 || close == null || close <= 0) { fehler = "Tradegate ohne Kurs"; continue }
+                if (last / close < 0.8 || last / close > 1.25) { fehler = "Tradegate: Kurs unplausibel"; continue }
+                val abschluesse = zahl(o, "executions")
+                // Kurz nach 08:00 ohne Abschluss: die Werte sind noch vom Vortag, die alten stehen lassen.
+                if (imHandel && abschluesse != null && abschluesse <= 0.0) {
+                    p.edit().remove("m_fehler").apply()
+                    return
+                }
+                p.edit().putString("m_preis", last.toString()).putString("m_vortag", close.toString()).putLong("m_tag", tag)
+                    .putString("m_quelle", "TG").putLong("m_hol", jetzt).remove("m_fehler").apply()
+                return
+            } catch (e: Exception) {
+                fehler = if (e is HttpFehler) "Tradegate: HTTP " + e.code else "Tradegate nicht erreichbar"
+            }
+        }
+        p.edit().putString("m_fehler", fehler).apply()
+    }
+
+    /** Letzter gemerkter Kurs (nur Tradegate); null, wenn noch keiner da ist oder der Handelstag mehr als 5 Tage zurueckliegt. */
     fun msci(ctx: Context): Msci? {
         val p = prefs(ctx)
+        if (p.getString("m_quelle", "") != "TG") return null   // Xetra-Werte aus Fassung 25 nicht mehr zeigen
         val preis = p.getString("m_preis", null)?.toDoubleOrNull() ?: return null
-        if (System.currentTimeMillis() - p.getLong("m_hol", 0L) > 5 * 24 * 3600_000L) return null
-        return Msci(preis, p.getString("m_vortag", null)?.toDoubleOrNull(), p.getLong("m_zeit", 0L))
+        val tag = p.getLong("m_tag", 0L)
+        if (System.currentTimeMillis() - tag > 5 * 24 * 3600_000L) return null
+        return Msci(preis, p.getString("m_vortag", null)?.toDoubleOrNull(), tag / 1000)
+    }
+
+    /** Zeile fuer die Pruefliste. */
+    fun msciPruefText(ctx: Context): String {
+        val p = prefs(ctx)
+        val f = p.getString("m_fehler", null)
+        val m = msci(ctx) ?: return "– MSCI World: noch kein Kurs" + (f?.let { " ($it)" } ?: "")
+        return "✓ MSCI World (Tradegate): " + Format.preis(m.preis) + " €, Vortag 22:00 " + (m.vortag?.let { Format.preis(it) } ?: "?") +
+            " €" + (m.prozent?.let { ", " + Format.prozent(it) } ?: "") + ", geholt " + Format.uhrzeit(p.getLong("m_hol", 0L)) +
+            (f?.let { " – letzter Versuch: $it" } ?: "")
     }
 
     // ---------- Bitunix-Konto (Paket 48) ----------
@@ -409,7 +472,8 @@ object Vermoegen {
         p.edit().putString("v_summe", summe.toString()).putString("v_heute", heute.toString()).putString("v_prozent", prozent.toString())
             .putLong("v_zeit", zeit).putInt("v_live", live).putInt("v_gesamt", wert).putInt("v_ausfall", ausfall)
             .putString("v_kurse_stand", b.kurseStand).apply()
-        return VermoegenAnzeige(true, summe, heute, prozent, zeit, live, wert, serverFehler, b.kurseStand, ergebnisse, ausfall, kontoText)
+        val msciText = try { msciPruefText(ctx) } catch (e: Exception) { null }
+        return VermoegenAnzeige(true, summe, heute, prozent, zeit, live, wert, serverFehler, b.kurseStand, ergebnisse, ausfall, kontoText, msciText)
     }
 
     /** Letzter Stand ohne Netz (Anzeige "laedt" oder bei Fehlern). */
@@ -436,6 +500,7 @@ object Vermoegen {
         return "Live ${a.live} von ${a.gesamt} Wertpapieren, Stand der Depots: ${a.kurseStand ?: "?"}\n" +
             "Bargeld, Tagesgeld und Verrechnungskonto sind in der Summe enthalten (ohne Kurs, daher nicht mitgezählt).\n" +
             (a.kontoText?.let { it + "\n" } ?: "") +
+            (a.msciText?.let { it + "\n" } ?: "") +
             zeilen.joinToString("\n")
     }
 }
