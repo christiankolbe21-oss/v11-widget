@@ -59,6 +59,12 @@ class V11Widget : AppWidgetProvider() {
         /** Platzhalter fuer ausgeblendete Betraege. */
         const val VERBORGEN = "••••••• €"
 
+        /** Kurzer Wochentag (Mo … So) zu einer Zeit in Sekunden. */
+        private fun wochentag(zeitS: Long): String {
+            val c = java.util.Calendar.getInstance().apply { timeInMillis = zeitS * 1000 }
+            return listOf("So", "Mo", "Di", "Mi", "Do", "Fr", "Sa")[c.get(java.util.Calendar.DAY_OF_WEEK) - 1]
+        }
+
         /** Tippen auf das Vermoegen blendet die Betraege aus bzw. wieder ein (ohne Netz, sofort). */
         fun klickVerbergen(ctx: Context): PendingIntent {
             val i = Intent(ctx, VerbergenActivity::class.java)
@@ -352,6 +358,24 @@ class V11Widget : AppWidgetProvider() {
                 if (!verborgen && bis > 0 && fuss.isEmpty()) fuss.add("bis " + Format.uhrzeit(bis))
                 v.setTextViewText(R.id.kvfuss, fuss.joinToString(" · "))
                 v.setTextColor(R.id.kvfuss, Color.parseColor(if (vm.ausfall > 0) ORANGE else "#757575"))
+                // MSCI World als Vergleich (Fassung 25): heute gehandelt = Tagesveraenderung farbig,
+                // sonst (Wochenende, vor Handelsbeginn) grau mit dem Wochentag des letzten Handels.
+                val m = try { Vermoegen.msci(ctx) } catch (e: Exception) { null }
+                if (m != null) {
+                    val pz = m.prozent
+                    val heute = Vermoegen.heuteGehandelt(m.zeitS)
+                    val text = if (heute) {
+                        val pf = if (pz == null) "" else if (pz > 0) "↗ " else if (pz < 0) "↘ " else ""
+                        "MSCI World " + pf + (pz?.let { Format.prozent(it) + " · " } ?: "") + Format.preis(m.preis) + " €"
+                    } else {
+                        "MSCI World " + Format.preis(m.preis) + " €" + (pz?.takeIf { m.zeitS > 0 }?.let { " · " + wochentag(m.zeitS) + " " + Format.prozent(it) } ?: "")
+                    }
+                    v.setTextViewText(R.id.kvmsci, text)
+                    v.setTextColor(R.id.kvmsci, Color.parseColor(if (!heute || pz == null || pz == 0.0) GRAU else if (pz > 0) GRUEN else ROT))
+                    v.setViewVisibility(R.id.kvmsci, View.VISIBLE)
+                } else {
+                    v.setViewVisibility(R.id.kvmsci, View.GONE)
+                }
             }
             v.setTextColor(R.id.v11punkt, Color.parseColor(if (a.v11Eingerichtet) farbe else "#616161"))
 

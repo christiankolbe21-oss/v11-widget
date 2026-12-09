@@ -38,6 +38,11 @@ data class VermoegenAnzeige(
     val kontoText: String? = null,   // Zeile fuer die Pruefliste: Bitunix-Konto des Bots (Paket 48)
 )
 
+/** MSCI World als Vergleich (Fassung 25): Kurs in EUR, Vortagesschluss, Zeit des letzten Handels (Sekunden). */
+data class Msci(val preis: Double, val vortag: Double?, val zeitS: Long) {
+    val prozent: Double? get() = if (vortag != null && vortag > 0) (preis / vortag - 1.0) * 100.0 else null
+}
+
 /** Bitunix-Konto des Bots aus dem Widget-Lesezugang (Paket 48). alt = Messung fehlt oder ist aelter als 30 Minuten. */
 data class Konto(val usdt: Double, val tagesbeginn: Double?, val zeit: Long, val alt: Boolean)
 
@@ -216,7 +221,7 @@ object Vermoegen {
         return sortiert.distinct().take(6)
     }
 
-    private fun heuteGehandelt(zeitS: Long): Boolean {
+    fun heuteGehandelt(zeitS: Long): Boolean {
         if (zeitS <= 0) return false
         val a = Calendar.getInstance(); val b = Calendar.getInstance().apply { timeInMillis = zeitS * 1000 }
         return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
@@ -273,6 +278,36 @@ object Vermoegen {
         return fest.copy(hinweis = KEIN_LIVE)
     }
 
+    // ---------- MSCI World als Vergleich (Fassung 25) ----------
+
+    /** Wie die Vermoegensseite: Xtrackers MSCI World 1C (IE00BJ0KDQ92), bevorzugt Xetra. */
+    private const val MSCI_ISIN = "IE00BJ0KDQ92"
+
+    /** Holt den Kurs und merkt ihn; schlaegt alles fehl, bleibt der letzte gemerkte Kurs stehen. */
+    fun msciHolen(ctx: Context) {
+        val p = prefs(ctx)
+        val gemerkt = p.getString("yh_$MSCI_ISIN", null)?.takeIf { !it.startsWith("-|") }
+        for (s in listOfNotNull("XDWD.DE", gemerkt, "XDWD.F").distinct()) {
+            try {
+                val k = yahooKurs(s)
+                if (k.waehrung != "EUR" || k.preis <= 0) continue
+                p.edit().putString("m_preis", k.preis.toString()).putString("m_vortag", k.vortag?.toString())
+                    .putLong("m_zeit", k.zeitS).putLong("m_hol", System.currentTimeMillis()).apply()
+                return
+            } catch (e: Exception) {
+                // naechstes Symbol
+            }
+        }
+    }
+
+    /** Letzter gemerkter Kurs; null, wenn noch keiner da ist oder er aelter als 5 Tage ist. */
+    fun msci(ctx: Context): Msci? {
+        val p = prefs(ctx)
+        val preis = p.getString("m_preis", null)?.toDoubleOrNull() ?: return null
+        if (System.currentTimeMillis() - p.getLong("m_hol", 0L) > 5 * 24 * 3600_000L) return null
+        return Msci(preis, p.getString("m_vortag", null)?.toDoubleOrNull(), p.getLong("m_zeit", 0L))
+    }
+
     // ---------- Bitunix-Konto (Paket 48) ----------
 
     private fun zeitAus(iso: String?): Long = try { if (iso.isNullOrBlank()) 0L else Instant.parse(iso).toEpochMilli() } catch (e: Exception) { 0L }
@@ -323,6 +358,7 @@ object Vermoegen {
     fun holen(ctx: Context, erzwingen: Boolean = false): VermoegenAnzeige {
         val p = prefs(ctx)
         val serverFehler = bestandVomServer(ctx, erzwingen)
+        try { msciHolen(ctx) } catch (e: Exception) { /* nur Vergleich */ }
         val b = gespeicherterBestand(ctx)
             ?: return VermoegenAnzeige(serverEingerichtet(ctx), null, null, null, 0L, 0, 0, serverFehler, null)
         val fx = ConcurrentHashMap<String, Double>()

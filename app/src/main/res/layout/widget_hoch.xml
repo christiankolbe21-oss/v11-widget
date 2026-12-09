@@ -135,7 +135,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_marginTop="8dp"
-        android:layout_weight="4.2"
+        android:layout_weight="5"
         android:orientation="vertical"
         android:visibility="gone">
 
@@ -208,6 +208,21 @@
             android:text=""
             android:textColor="#9E9E9E"
             android:textSize="15sp" />
+        <TextView
+            android:id="@+id/kvmsci"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1.2"
+            android:autoSizeMaxTextSize="18sp"
+            android:autoSizeMinTextSize="6sp"
+            android:autoSizeStepGranularity="0.5sp"
+            android:autoSizeTextType="uniform"
+            android:gravity="start|center_vertical"
+            android:maxLines="1"
+            android:text=""
+            android:textColor="#9E9E9E"
+            android:textSize="13sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout
