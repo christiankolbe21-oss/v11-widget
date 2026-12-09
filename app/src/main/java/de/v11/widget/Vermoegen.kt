@@ -248,6 +248,22 @@ object Vermoegen {
         val schluessel = "yh_$isin"
         val gemerkt = pr.getString(schluessel, null)
         val jetzt = System.currentTimeMillis()
+        // Ab Fassung 27 zuerst Tradegate (handelt 08:00-22:00): Heute = letzter Kurs gegen den Schluss des Vortags um 22:00,
+        // wie bei getquin. Werte, die Tradegate nicht hat, merkt sich die App 24 h und nimmt Yahoo.
+        val tgSchluessel = "tg_" + isin.uppercase()
+        if (ISIN_MUSTER.matches(isin.uppercase()) && jetzt - pr.getLong(tgSchluessel, 0L) > 24 * 3600_000L) {
+            try {
+                val t = tradegate(isin.uppercase())
+                val verh = if (t != null && p.kursStand > 0) t.last / p.kursStand else 1.0
+                if (t != null && verh >= 0.6 && verh <= 1.6) {
+                    val heute = if (tradegateHeute(jetzt, t.abschluesse)) p.stueck * (t.last - t.close) else 0.0
+                    return PosErgebnis(p, "Tradegate", t.last, true, heute, "")
+                }
+                pr.edit().putLong(tgSchluessel, jetzt).apply()   // nicht bei Tradegate oder Kurs passt nicht
+            } catch (e: Exception) {
+                // Netz oder HTTP: diesmal Yahoo, beim naechsten Lauf wieder Tradegate
+            }
+        }
         if (gemerkt != null && gemerkt.startsWith("-|")) {
             val seit = gemerkt.removePrefix("-|").toLongOrNull() ?: 0L
             if (jetzt - seit < 24 * 3600_000L) return fest.copy(hinweis = KEIN_LIVE)
@@ -316,8 +332,40 @@ object Vermoegen {
         return c.timeInMillis to imHandel
     }
 
+    private val ISIN_MUSTER = Regex("^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
+
+    private data class TG(val last: Double, val close: Double, val abschluesse: Double?)
+
+    /** Kurs von Tradegate (oeffentlich, ohne Schluessel). null = dort kein Kurs (nicht gelistet). Netz- und HTTP-Fehler werfen. */
+    private fun tradegate(isin: String): TG? {
+        var fehler: Exception? = null
+        for (basis in listOf("https://www.tradegatebsx.com", "https://www.tradegate.de")) {
+            try {
+                val text = holeText("$basis/refresh.php?isin=$isin")
+                val o = try { JSONObject(text) } catch (e: Exception) { return null }
+                val last = zahl(o, "last")
+                val close = zahl(o, "close")
+                if (last == null || last <= 0 || close == null || close <= 0) return null
+                return TG(last, close, zahl(o, "executions"))
+            } catch (e: Exception) {
+                if (e is HttpFehler && e.code == 404) return null
+                fehler = e
+            }
+        }
+        throw fehler ?: IOException("Tradegate nicht erreichbar")
+    }
+
+    /** Gehoeren die Tradegate-Werte zu heute? Mo–Fr ab 08:00 Berlin und heute schon gehandelt (Abschluesse > 0). */
+    private fun tradegateHeute(jetzt: Long, abschluesse: Double?): Boolean {
+        val c = Calendar.getInstance(BERLIN).apply { timeInMillis = jetzt }
+        val wt = c.get(Calendar.DAY_OF_WEEK)
+        if (wt == Calendar.SATURDAY || wt == Calendar.SUNDAY) return false
+        if (c.get(Calendar.HOUR_OF_DAY) < 8) return false
+        return abschluesse == null || abschluesse > 0.0
+    }
+
     /**
-     * Kurs von Tradegate (handelt 08:00–22:00, wie getquin): letzter Kurs gegen den Schluss des Vortags um 22:00.
+     * MSCI World von Tradegate (handelt 08:00–22:00, wie getquin): letzter Kurs gegen den Schluss des Vortags um 22:00.
      * Waehrend der Handelszeit bei jedem Lauf; ausserhalb nur, wenn fuer den letzten Handelstag noch nichts gemerkt ist,
      * damit abends und am Wochenende die Werte des letzten Handelstags stehen bleiben.
      * Schlaegt es fehl, bleibt der letzte gemerkte Kurs stehen (Grund in der Pruefliste).
@@ -327,28 +375,23 @@ object Vermoegen {
         val jetzt = System.currentTimeMillis()
         val (tag, imHandel) = handelstag(jetzt)
         if (!imHandel && p.getString("m_quelle", "") == "TG" && p.getLong("m_tag", 0L) == tag) return
-        var fehler = "Tradegate nicht erreichbar"
-        for (u in listOf("https://www.tradegatebsx.com/refresh.php?isin=$MSCI_ISIN", "https://www.tradegate.de/refresh.php?isin=$MSCI_ISIN")) {
-            try {
-                val o = JSONObject(holeText(u))
-                val last = zahl(o, "last")
-                val close = zahl(o, "close")
-                if (last == null || last <= 0 || close == null || close <= 0) { fehler = "Tradegate ohne Kurs"; continue }
-                if (last / close < 0.8 || last / close > 1.25) { fehler = "Tradegate: Kurs unplausibel"; continue }
-                val abschluesse = zahl(o, "executions")
+        val fehler = try {
+            val t = tradegate(MSCI_ISIN)
+            when {
+                t == null -> "Tradegate ohne Kurs"
+                t.last / t.close < 0.8 || t.last / t.close > 1.25 -> "Tradegate: Kurs unplausibel"
                 // Kurz nach 08:00 ohne Abschluss: die Werte sind noch vom Vortag, die alten stehen lassen.
-                if (imHandel && abschluesse != null && abschluesse <= 0.0) {
-                    p.edit().remove("m_fehler").apply()
-                    return
+                imHandel && t.abschluesse != null && t.abschluesse <= 0.0 -> null
+                else -> {
+                    p.edit().putString("m_preis", t.last.toString()).putString("m_vortag", t.close.toString()).putLong("m_tag", tag)
+                        .putString("m_quelle", "TG").putLong("m_hol", jetzt).apply()
+                    null
                 }
-                p.edit().putString("m_preis", last.toString()).putString("m_vortag", close.toString()).putLong("m_tag", tag)
-                    .putString("m_quelle", "TG").putLong("m_hol", jetzt).remove("m_fehler").apply()
-                return
-            } catch (e: Exception) {
-                fehler = if (e is HttpFehler) "Tradegate: HTTP " + e.code else "Tradegate nicht erreichbar"
             }
+        } catch (e: Exception) {
+            if (e is HttpFehler) "Tradegate: HTTP " + e.code else "Tradegate nicht erreichbar"
         }
-        p.edit().putString("m_fehler", fehler).apply()
+        if (fehler == null) p.edit().remove("m_fehler").apply() else p.edit().putString("m_fehler", fehler).apply()
     }
 
     /** Letzter gemerkter Kurs (nur Tradegate); null, wenn noch keiner da ist oder der Handelstag mehr als 5 Tage zurueckliegt. */
@@ -499,6 +542,7 @@ object Vermoegen {
         }
         return "Live ${a.live} von ${a.gesamt} Wertpapieren, Stand der Depots: ${a.kurseStand ?: "?"}\n" +
             "Bargeld, Tagesgeld und Verrechnungskonto sind in der Summe enthalten (ohne Kurs, daher nicht mitgezählt).\n" +
+            "Heute: Tradegate-Werte seit dem Vortagesschluss um 22:00 (wie getquin), Yahoo-Werte seit dem Schluss ihrer Börse, Bitcoin seit 01:00, Bitunix seit 00:00.\n" +
             (a.kontoText?.let { it + "\n" } ?: "") +
             (a.msciText?.let { it + "\n" } ?: "") +
             zeilen.joinToString("\n")
