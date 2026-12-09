@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Fassung 18: eine offene Position in den grossen Fassungen: Coin, Seite, R (gruen/rot nach Vorzeichen).
-     Fassung 22: Reihenfolge Coin, Seite, Modul, R (Christian 09.12.: "Short vor dem Modul");
-     Coin und Seite mit Mindestbreite, damit Seite und Modul untereinander stehen.
+     Fassung 22/23: Reihenfolge Coin, Seite, Modul, R (Christian 09.12.: "Short vor dem Modul").
+     Fassung 24: Fassung 23 verlor das Modul bei 2 Spalten Breite (Mindestbreiten zu gross, das Modul kam zuletzt
+     und bekam keinen Platz). Jetzt wie in Fassung 21: Die Seite nimmt den Rest und wird notfalls gekuerzt,
+     Modul und R haben Vorrang. Das Modul steht dadurch als eigene Spalte direkt vor dem R.
      Die Schriftgroessen setzt der Code je Fassung (setTextViewTextSize). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -14,46 +16,36 @@
         android:id="@+id/pcoin"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:minEms="3"
+        android:minWidth="24dp"
         android:singleLine="true"
         android:text=""
         android:textColor="#FFFFFF"
         android:textSize="14sp"
         android:textStyle="bold" />
 
-    <!-- Seite und Modul in einem Block, der den freien Platz fuellt; R bleibt rechts -->
-    <LinearLayout
+    <TextView
+        android:id="@+id/pseite"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
+        android:layout_marginStart="4dp"
         android:layout_weight="1"
-        android:baselineAligned="false"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:ellipsize="end"
+        android:singleLine="true"
+        android:text=""
+        android:textColor="#9E9E9E"
+        android:textSize="12sp" />
 
-        <TextView
-            android:id="@+id/pseite"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:minEms="3"
-            android:singleLine="true"
-            android:text=""
-            android:textColor="#9E9E9E"
-            android:textSize="12sp" />
-
-        <!-- Fassung 21: Modul-Kurzname (z. B. H6), nur sichtbar, wenn der Server ihn schickt -->
-        <TextView
-            android:id="@+id/pmodul"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:singleLine="true"
-            android:text=""
-            android:textColor="#8AB4F8"
-            android:textSize="12sp"
-            android:visibility="gone" />
-    </LinearLayout>
+    <!-- Fassung 21: Modul-Kurzname (z. B. H6), nur sichtbar, wenn der Server ihn schickt -->
+    <TextView
+        android:id="@+id/pmodul"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:singleLine="true"
+        android:text=""
+        android:textColor="#8AB4F8"
+        android:textSize="12sp"
+        android:visibility="gone" />
 
     <TextView
         android:id="@+id/pr"
