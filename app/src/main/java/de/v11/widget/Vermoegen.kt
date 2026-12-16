@@ -22,7 +22,8 @@ data class Position(val isin: String, val symbol: String, val name: String, val 
 data class Bestand(val standUtc: String, val kurseStand: String?, val nettoStand: Double, val konten: Double, val positionen: List<Position>)
 
 /** Ergebnis je Position: Kurs in EUR (live oder aus dem Stand), heutige Veraenderung in EUR, Quelle fuer die Pruefliste. */
-data class PosErgebnis(val p: Position, val quelle: String, val kursEur: Double, val live: Boolean, val heuteEur: Double, val hinweis: String)
+data class PosErgebnis(val p: Position, val quelle: String, val kursEur: Double, val live: Boolean, val heuteEur: Double, val hinweis: String,
+                       val tgGrund: String? = null)   // ab Fassung 29: warum nicht Tradegate (fuer die Pruefliste)
 
 data class VermoegenAnzeige(
     val eingerichtet: Boolean,
@@ -54,6 +55,8 @@ data class Konto(val usdt: Double, val tagesbeginn: Double?, val zeit: Long, val
  * Summe = Bargeld + Summe(Stueck x Kurs); ohne Live-Kurs zaehlt der Kurs des Stands. So ergibt sich ohne Live-Kurse
  * genau das Nettovermoegen der Vermoegensseite.
  * Heute = nur Werte, die heute gehandelt wurden (Kurs minus Vortagesschluss; Bitcoin seit 00:00 UTC).
+ * Ab Fassung 29: Heute immer in Euro (Yahoo-Werte in Fremdwaehrung mit dem Wechselkurs des Vortags), das Bitunix-Konto
+ * zaehlt zur Summe, aber nicht zu Heute.
  */
 object Vermoegen {
     private const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
@@ -147,6 +150,7 @@ object Vermoegen {
             if (basis.isNullOrEmpty()) throw IOException("Adresse muss mit https:// beginnen")
             val text = holeText(basis + PFAD, Daten.schluesselNormal(p.getString("v_token", "") ?: ""))
             speichereBestand(ctx, text, "Server")
+            p.edit().remove("v_fehler_text").apply()   // ab Fassung 29: alter Fehler steht nicht mehr da
             null
         } catch (e: Exception) {
             val t = when {
@@ -193,12 +197,20 @@ object Vermoegen {
         return Kurs(preis, vortag, meta.optString("currency", "EUR"), meta.optLong("regularMarketTime", 0L))
     }
 
-    /** Wechselkurs Fremdwaehrung -> EUR (1 Einheit = x EUR). GBp (Pence) wird als GBP/100 behandelt. */
-    private fun fxNachEur(waehrung: String, cache: ConcurrentHashMap<String, Double>): Double {
-        if (waehrung == "EUR") return 1.0
-        if (waehrung == "GBp" || waehrung == "GBX") return fxNachEur("GBP", cache) / 100.0
+    /** Wechselkurs Fremdwaehrung -> EUR (1 Einheit = x EUR), jetzt und zum Vortagesschluss. */
+    data class Fx(val jetzt: Double, val vortag: Double)
+
+    /**
+     * Wechselkurs jetzt und zum Vortagesschluss. GBp (Pence) wird als GBP/100 behandelt.
+     * Ab Fassung 29 auch der Vortag: Heute = Kurs x Wechselkurs jetzt minus Vortagesschluss x Wechselkurs des Vortags.
+     * Vorher fehlte die Bewegung des Wechselkurses (Fehler 16.12.: MSCI World in London in Dollar bei fallendem Euro).
+     */
+    private fun fxNachEur(waehrung: String, cache: ConcurrentHashMap<String, Fx>): Fx {
+        if (waehrung == "EUR") return Fx(1.0, 1.0)
+        if (waehrung == "GBp" || waehrung == "GBX") return fxNachEur("GBP", cache).let { Fx(it.jetzt / 100.0, it.vortag / 100.0) }
         cache[waehrung]?.let { return it }
-        val r = yahooKurs(waehrung.uppercase() + "EUR=X").preis
+        val k = yahooKurs(waehrung.uppercase() + "EUR=X")
+        val r = Fx(k.preis, k.vortag?.takeIf { it > 0 && it / k.preis > 0.8 && it / k.preis < 1.25 } ?: k.preis)
         cache[waehrung] = r
         return r
     }
@@ -229,8 +241,14 @@ object Vermoegen {
         return a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
     }
 
+    /** Tradegate-Abrufe nacheinander (ab Fassung 29), damit nicht sechs Abfragen gleichzeitig ankommen. */
+    private val tgSperre = Any()
+
+    /** Grund, wenn Tradegate in diesem Lauf schon gestoert war (Netz, HTTP, keine JSON-Antwort): dann gleich Yahoo. */
+    @Volatile private var tgStoerung: String? = null
+
     /** Kurs je Position. Ein Symbol gilt nur, wenn sein Kurs in EUR nahe am Kurs des Stands liegt (0,6- bis 1,6-fach). */
-    private fun bewerte(ctx: Context, p: Position, fx: ConcurrentHashMap<String, Double>): PosErgebnis {
+    private fun bewerte(ctx: Context, p: Position, fx: ConcurrentHashMap<String, Fx>): PosErgebnis {
         val fest = PosErgebnis(p, "Stand", p.kursStand, false, 0.0, "")
         if (p.art == "Cash" || p.stueck == 0.0) return fest.copy(hinweis = "Bargeld")
         if (p.art == "Krypto" && p.isin == "BTC") {
@@ -245,53 +263,78 @@ object Vermoegen {
         }
         val pr = prefs(ctx)
         val isin = p.isin.replace("-", "")
-        val schluessel = "yh_$isin"
+        // Ab Fassung 29 neue Schluessel: alte Merker (Yahoo-Symbol, "nicht bei Tradegate") gelten nicht mehr.
+        val schluessel = "yh2_$isin"
         val gemerkt = pr.getString(schluessel, null)
         val jetzt = System.currentTimeMillis()
-        // Ab Fassung 28: Kurs = Mittelkurs von Tradegate (Geld/Brief, kleine Abfrage bei jedem Lauf), Vortag = Schluss bei
-        // Lang & Schwarz (einmal am Tag geholt), wie getquin. Ohne L&S der Tradegate-Schluss. Werte, die Tradegate nicht hat,
-        // merkt sich die App 24 h und nimmt Yahoo.
+        // Kurs = Mittelkurs von Tradegate (Geld/Brief, kleine Abfrage bei jedem Lauf), Vortag = Schluss bei Lang & Schwarz
+        // (einmal am Tag geholt), wie getquin. Ohne L&S der Tradegate-Schluss.
         val isinG = isin.uppercase()
-        val tgSchluessel = "tg_$isinG"
-        if (ISIN_MUSTER.matches(isinG) && jetzt - pr.getLong(tgSchluessel, 0L) > 24 * 3600_000L) {
-            try {
-                val t = tradegate(isinG)
-                val kurs = t?.let { it.mitte ?: it.last }
-                val verh = if (kurs != null && p.kursStand > 0) kurs / p.kursStand else 1.0
-                if (t != null && kurs != null && verh >= 0.6 && verh <= 1.6) {
-                    var quelle = "Tradegate"
-                    val heute = if (tradegateHeute(jetzt, t)) {
-                        val ls = lsVortag(ctx, isinG, jetzt)
-                        val vortag = if (ls != null && ls / kurs > 0.8 && ls / kurs < 1.25) ls else t.close
-                        if (vortag == ls) quelle = "Tradegate, Vortag L&S"
-                        p.stueck * (kurs - vortag)
-                    } else 0.0
-                    return PosErgebnis(p, quelle, kurs, true, heute, "")
+        val tgSchluessel = "tg2_$isinG"
+        var tgGrund: String? = null
+        if (ISIN_MUSTER.matches(isinG)) {
+            if (jetzt - pr.getLong(tgSchluessel, 0L) <= 24 * 3600_000L) {
+                tgGrund = "nicht gelistet"
+            } else {
+                val a = tgStoerung?.let { TgAntwort(null, false, it) } ?: synchronized(tgSperre) {
+                    tgStoerung?.let { TgAntwort(null, false, it) } ?: tradegateAbfrage(isinG).also { Thread.sleep(80) }
                 }
-                pr.edit().putLong(tgSchluessel, jetzt).apply()   // nicht bei Tradegate oder Kurs passt nicht
-            } catch (e: Exception) {
-                // Netz oder HTTP: diesmal Yahoo, beim naechsten Lauf wieder Tradegate
+                val t = a.tg
+                if (t != null) {
+                    val kurs = t.mitte ?: t.last
+                    val verh = if (p.kursStand > 0) kurs / p.kursStand else 1.0
+                    if (verh >= 0.6 && verh <= 1.6) {
+                        var quelle = "Tradegate"
+                        val heute = if (tradegateHeute(jetzt, t)) {
+                            val ls = lsVortag(ctx, isinG, jetzt)
+                            val vortag = if (ls != null && ls / kurs > 0.8 && ls / kurs < 1.25) ls else t.close
+                            if (vortag == ls) quelle = "Tradegate, Vortag L&S"
+                            p.stueck * (kurs - vortag)
+                        } else 0.0
+                        return PosErgebnis(p, quelle, kurs, true, heute, "")
+                    }
+                    pr.edit().putLong(tgSchluessel, jetzt).apply()
+                    tgGrund = "Kurs passt nicht"
+                } else if (a.nichtGelistet) {
+                    pr.edit().putLong(tgSchluessel, jetzt).apply()   // sicher kein Kurs dort: 24 h gemerkt
+                    tgGrund = "nicht gelistet"
+                } else {
+                    tgStoerung = a.grund   // Netz, HTTP oder keine JSON-Antwort: diesmal Yahoo, beim naechsten Lauf wieder Tradegate
+                    tgGrund = a.grund
+                }
             }
         }
         if (gemerkt != null && gemerkt.startsWith("-|")) {
             val seit = gemerkt.removePrefix("-|").toLongOrNull() ?: 0L
-            if (jetzt - seit < 24 * 3600_000L) return fest.copy(hinweis = KEIN_LIVE)
+            if (jetzt - seit < 24 * 3600_000L) return fest.copy(hinweis = KEIN_LIVE, tgGrund = tgGrund)
         }
         val liste = if (gemerkt != null && !gemerkt.startsWith("-|")) listOf(gemerkt) else try {
             kandidaten(isin, p.symbol)
         } catch (e: Exception) {
-            return fest.copy(hinweis = "Yahoo nicht erreichbar")
+            return fest.copy(hinweis = "Yahoo nicht erreichbar", tgGrund = tgGrund)
         }
         for (s in liste) {
             try {
                 val k = yahooKurs(s)
                 val f = fxNachEur(k.waehrung, fx)
-                val eur = k.preis * f
+                val eur = k.preis * f.jetzt
                 val verh = if (p.kursStand > 0) eur / p.kursStand else 1.0
                 if (verh < 0.6 || verh > 1.6) continue
                 if (gemerkt != s) pr.edit().putString(schluessel, s).apply()
-                val heute = if (k.vortag != null && heuteGehandelt(k.zeitS)) p.stueck * (k.preis - k.vortag) * f else 0.0
-                return PosErgebnis(p, s, eur, true, heute, "")
+                var quelle = "Yahoo $s"
+                // Heute in Euro: gegen den L&S-Vortag (wie getquin), sonst Vortagesschluss x Wechselkurs des Vortags.
+                val heute = if (heuteGehandelt(k.zeitS)) {
+                    val ls = if (ISIN_MUSTER.matches(isinG)) lsVortag(ctx, isinG, jetzt) else null
+                    when {
+                        ls != null && ls / eur > 0.8 && ls / eur < 1.25 -> {
+                            quelle += ", Vortag L&S"
+                            p.stueck * (eur - ls)
+                        }
+                        k.vortag != null -> p.stueck * (eur - k.vortag * f.vortag)
+                        else -> 0.0
+                    }
+                } else 0.0
+                return PosErgebnis(p, quelle, eur, true, heute, "", tgGrund)
             } catch (e: Exception) {
                 // naechstes Symbol
             }
@@ -299,10 +342,10 @@ object Vermoegen {
         if (gemerkt != null) {
             // Gemerktes Symbol passt nicht mehr: beim naechsten Mal neu suchen.
             pr.edit().remove(schluessel).apply()
-            return fest.copy(hinweis = "Kurs passt nicht, suche neu")
+            return fest.copy(hinweis = "Kurs passt nicht, suche neu", tgGrund = tgGrund)
         }
         pr.edit().putString(schluessel, "-|$jetzt").apply()
-        return fest.copy(hinweis = KEIN_LIVE)
+        return fest.copy(hinweis = KEIN_LIVE, tgGrund = tgGrund)
     }
 
     // ---------- MSCI World als Vergleich (ab Fassung 26 von Tradegate) ----------
@@ -347,28 +390,50 @@ object Vermoegen {
     /** Tradegate: letzter Abschluss, Schluss des Vortags, Zahl der Abschluesse, Mittelkurs aus Geld/Brief (null ohne Quotes). */
     private data class TG(val last: Double, val close: Double, val abschluesse: Double?, val mitte: Double?)
 
-    /** Kurs von Tradegate (oeffentlich, ohne Schluessel). null = dort kein Kurs (nicht gelistet). Netz- und HTTP-Fehler werfen. */
-    private fun tradegate(isin: String): TG? {
-        var fehler: Exception? = null
+    /**
+     * Antwort von Tradegate. tg = Kurs; nichtGelistet = sicher kein Kurs dort (404 oder Antwort ohne last/close);
+     * grund = warum nicht (fuer die Pruefliste), bei Stoerung z. B. "HTTP 403", "keine JSON-Antwort", "SocketTimeoutException".
+     */
+    private data class TgAntwort(val tg: TG?, val nichtGelistet: Boolean, val grund: String?)
+
+    /**
+     * Kurs von Tradegate (oeffentlich, ohne Schluessel). Ab Fassung 29: beide Adressen werden versucht, auch wenn die erste
+     * keine JSON-Antwort liefert (bis Fassung 28 galt das als "nicht gelistet" und wurde 24 h gemerkt).
+     */
+    private fun tradegateAbfrage(isin: String): TgAntwort {
+        var grund = "nicht erreichbar"
         for (basis in listOf("https://www.tradegatebsx.com", "https://www.tradegate.de")) {
-            try {
-                val text = holeText("$basis/refresh.php?isin=$isin")
-                val o = try { JSONObject(text) } catch (e: Exception) { return null }
-                val last = zahl(o, "last")
-                val close = zahl(o, "close")
-                if (last == null || last <= 0 || close == null || close <= 0) return null
-                val geld = zahl(o, "bid")
-                val brief = zahl(o, "ask")
-                // Abends ist die Spanne breit (z. B. 140,09/140,59), der letzte Abschluss springt dann zwischen Geld und Brief.
-                val mitte = if (geld != null && brief != null && geld > 0 && brief >= geld && (brief - geld) / ((brief + geld) / 2) < 0.03)
-                    (geld + brief) / 2 else null
-                return TG(last, close, zahl(o, "executions"), mitte)
+            val text = try {
+                holeText("$basis/refresh.php?isin=$isin", timeout = 5_000)
             } catch (e: Exception) {
-                if (e is HttpFehler && e.code == 404) return null
-                fehler = e
+                if (e is HttpFehler && e.code == 404) return TgAntwort(null, true, "nicht gelistet")
+                grund = if (e is HttpFehler) "HTTP " + e.code else e.javaClass.simpleName
+                continue
             }
+            val o = try {
+                JSONObject(text)
+            } catch (e: Exception) {
+                grund = "keine JSON-Antwort"
+                continue
+            }
+            val last = zahl(o, "last")
+            val close = zahl(o, "close")
+            if (last == null || last <= 0 || close == null || close <= 0) return TgAntwort(null, true, "kein Kurs")
+            val geld = zahl(o, "bid")
+            val brief = zahl(o, "ask")
+            // Abends ist die Spanne breit (z. B. 140,09/140,59), der letzte Abschluss springt dann zwischen Geld und Brief.
+            val mitte = if (geld != null && brief != null && geld > 0 && brief >= geld && (brief - geld) / ((brief + geld) / 2) < 0.03)
+                (geld + brief) / 2 else null
+            return TgAntwort(TG(last, close, zahl(o, "executions"), mitte), false, null)
         }
-        throw fehler ?: IOException("Tradegate nicht erreichbar")
+        return TgAntwort(null, false, grund)
+    }
+
+    /** Wie bis Fassung 28 (fuer die MSCI-Zeile): null = dort kein Kurs; Stoerung wirft. */
+    private fun tradegate(isin: String): TG? {
+        val a = tradegateAbfrage(isin)
+        if (a.tg != null || a.nichtGelistet) return a.tg
+        throw IOException("Tradegate: " + a.grund)
     }
 
     /** Zaehlt der Tradegate-Kurs fuer heute? Mo–Fr ab 08:00 Berlin, mit Abschluessen oder Geld/Brief. */
@@ -583,7 +648,8 @@ object Vermoegen {
         try { msciHolen(ctx) } catch (e: Exception) { /* nur Vergleich */ }
         val b = gespeicherterBestand(ctx)
             ?: return VermoegenAnzeige(serverEingerichtet(ctx), null, null, null, 0L, 0, 0, serverFehler, null)
-        val fx = ConcurrentHashMap<String, Double>()
+        val fx = ConcurrentHashMap<String, Fx>()
+        tgStoerung = null
         val pool = Executors.newFixedThreadPool(6)
         val ergebnisse = try {
             val aufgaben = b.positionen.map { pos -> Callable { bewerte(ctx, pos, fx) } }
@@ -597,10 +663,10 @@ object Vermoegen {
         } finally {
             pool.shutdownNow()
         }
-        // Bitunix-Konto des Bots (Paket 48): Equity in EUR zur Summe; "Heute" nur mit Wert vom Tagesbeginn.
-        // Ein- und Auszahlungen am selben Tag stecken darin mit (Hinweis des Bau-Chats).
+        // Bitunix-Konto des Bots (Paket 48): Equity in EUR zur Summe. Ab Fassung 29 nicht mehr in "Heute" (Christian 16.12.):
+        // Ein- und Auszahlungen am selben Tag stecken darin mit, und "Heute" soll die Kursbewegung der Depots zeigen.
+        // Die Veraenderung seit Mitternacht steht nur noch in der Pruefliste.
         var kontoEur = 0.0
-        var kontoHeute = 0.0
         var kontoAusfall = 0
         var kontoText: String? = null
         val konto = try { konto(ctx) } catch (e: Exception) { null }
@@ -608,11 +674,13 @@ object Vermoegen {
             val kurs = eurUsdt(ctx)
             if (kurs != null && kurs > 0) {
                 kontoEur = konto.usdt / kurs
-                // Nur wenn die Messung von heute ist (sonst waere es die Aenderung eines anderen Tages).
-                if (konto.tagesbeginn != null && heuteGehandelt(konto.zeit / 1000)) kontoHeute = (konto.usdt - konto.tagesbeginn) / kurs
                 if (konto.alt) kontoAusfall = 1
+                val kontoProzent = if (konto.tagesbeginn != null && konto.tagesbeginn > 0 && heuteGehandelt(konto.zeit / 1000))
+                    (konto.usdt - konto.tagesbeginn) / konto.tagesbeginn * 100.0 else null
                 kontoText = (if (konto.alt) "– " else "✓ ") + "Bitunix (V11): Stand " + Format.uhrzeit(konto.zeit) +
-                    ", EUR/USDT " + Format.preis(kurs) + (if (konto.tagesbeginn == null) ", ohne Tagesbeginn (Heute zählt 0)" else "") +
+                    ", EUR/USDT " + Format.preis(kurs) +
+                    (kontoProzent?.let { ", Konto seit 00:00 " + Format.prozent(it) + " (zählt zur Summe, nicht zu Heute)" }
+                        ?: ", zählt zur Summe, nicht zu Heute") +
                     (if (konto.alt) " – Messung alt" else "")
             } else {
                 kontoAusfall = 1
@@ -620,8 +688,8 @@ object Vermoegen {
             }
         }
         val summe = b.konten + ergebnisse.sumOf { it.p.stueck * it.kursEur } + kontoEur
-        val heute = ergebnisse.sumOf { it.heuteEur } + kontoHeute
-        val basis = summe - heute
+        val heute = ergebnisse.sumOf { it.heuteEur }   // ab Fassung 29 ohne Bitunix (Veraenderung des Kontos nur in der Pruefliste)
+        val basis = summe - kontoEur - heute
         val prozent = if (basis > 0) heute / basis * 100.0 else 0.0
         val live = ergebnisse.count { it.live }
         val wert = ergebnisse.count { it.p.art != "Cash" }
@@ -647,18 +715,30 @@ object Vermoegen {
         )
     }
 
-    /** Pruefliste fuer die Einstellungen: je Wert Quelle, Kurs live und Kurs des Stands. Ohne Betraege des Bestands. */
+    /** Pruefliste fuer die Einstellungen: je Wert Quelle, Kurs live, Kurs des Stands und Heute in %. Ohne Betraege des Bestands. */
     fun pruefliste(a: VermoegenAnzeige): String {
         if (a.liste.isEmpty()) return "Kein Bestand geladen."
-        val zeilen = a.liste.filter { it.p.art != "Cash" }.map { e ->
+        val werte = a.liste.filter { it.p.art != "Cash" }
+        val zeilen = werte.map { e ->
             val abw = if (e.p.kursStand > 0) (e.kursEur / e.p.kursStand - 1.0) * 100.0 else 0.0
+            val wert = e.p.stueck * e.kursEur
+            val heuteP = if (e.live && e.heuteEur != 0.0 && wert - e.heuteEur > 0) e.heuteEur / (wert - e.heuteEur) * 100.0 else null
             (if (e.live) "✓ " else "– ") + e.p.name.take(22) + ": " + e.quelle +
-                (if (e.live) " " + Format.preis(e.kursEur) + " € (" + Format.prozent(abw) + " zum Stand)" else "") +
+                (if (e.live) " " + Format.preis(e.kursEur) + " € (" + Format.prozent(abw) + " zum Stand" +
+                    (heuteP?.let { ", heute " + Format.prozent(it) } ?: "") + ")" else "") +
                 (if (e.hinweis.isNotBlank()) " – " + e.hinweis else "")
         }
+        val mitIsin = werte.filter { ISIN_MUSTER.matches(it.p.isin.replace("-", "").uppercase()) }
+        val tg = mitIsin.count { it.quelle.startsWith("Tradegate") }
+        val gruende = mitIsin.mapNotNull { it.tgGrund }.groupingBy { it }.eachCount()
+        val tgZeile = "Tradegate: $tg von ${mitIsin.size} Werten" +
+            (if (gruende.isEmpty()) "" else "; sonst " + gruende.entries.joinToString(", ") { "${it.key} (${it.value})" }) + "\n"
         return "Live ${a.live} von ${a.gesamt} Wertpapieren, Stand der Depots: ${a.kurseStand ?: "?"}\n" +
             "Bargeld, Tagesgeld und Verrechnungskonto sind in der Summe enthalten (ohne Kurs, daher nicht mitgezählt).\n" +
-            "Heute: Tradegate-Werte mit Mittelkurs gegen den Vortagesschluss bei L&S (wie getquin, sonst Tradegate-Schluss), Yahoo-Werte seit dem Schluss ihrer Börse, Bitcoin seit 01:00, Bitunix seit 00:00.\n" +
+            "Heute (in Euro): Tradegate-Mittelkurs gegen den Vortagesschluss bei L&S (wie getquin, sonst Tradegate-Schluss); " +
+            "Ersatz Yahoo gegen den L&S-Vortag bzw. den Vortagesschluss mit dem Wechselkurs des Vortags; Bitcoin seit 01:00. " +
+            "Das Bitunix-Konto zählt zur Summe, aber nicht zu Heute.\n" +
+            tgZeile +
             (a.kontoText?.let { it + "\n" } ?: "") +
             (a.msciText?.let { it + "\n" } ?: "") +
             zeilen.joinToString("\n")
